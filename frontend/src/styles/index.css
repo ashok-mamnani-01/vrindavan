@@ -67,15 +67,24 @@ h3,
 .vrindavan-rdp {
   --rdp-accent-color: #2e1a47;
   --rdp-accent-background-color: #cfc3ee;
-  --rdp-day-height: 44px;
-  --rdp-day-width: 44px;
-  --rdp-day_button-height: 42px;
-  --rdp-day_button-width: 42px;
+  --rdp-day-height: 38px;
+  --rdp-day-width: 37px;
+  --rdp-day_button-height: 36px;
+  --rdp-day_button-width: 35px;
   --rdp-range_start-date-background-color: #2e1a47;
   --rdp-range_end-date-background-color: #2e1a47;
   --rdp-range_middle-background-color: #2e1a47;
   --rdp-range_middle-color: #fff8f0;
   margin: 0;
+}
+
+@media (min-width: 768px) {
+  .vrindavan-rdp .rdp-months {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 1.15rem;
+    justify-content: center;
+  }
 }
 
 .vrindavan-rdp .rdp-month_caption {
