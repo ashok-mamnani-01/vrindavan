@@ -184,6 +184,20 @@ export default function Admin() {
   const displayedBookings = (tab === "pending" ? pending : tab === "upcoming" ? upcoming : past).filter((b) =>
     `${b.name} ${b.email} ${b.phone} ${b.ref}`.toLowerCase().includes(search.toLowerCase().trim()),
   );
+  const [calendarYear, calendarMonthNumber] = calendarMonth.split("-").map(Number);
+  const calendarFirstDay = new Date(calendarYear, calendarMonthNumber - 1, 1);
+  const calendarDayCount = new Date(calendarYear, calendarMonthNumber, 0).getDate();
+  const calendarCells: Array<number | null> = [
+    ...Array.from({ length: calendarFirstDay.getDay() }, () => null),
+    ...Array.from({ length: calendarDayCount }, (_, index) => index + 1),
+  ];
+  const nightsByDate = new Map(calendarNights.map((night) => [night.night, night]));
+  const calendarTitle = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }).format(calendarFirstDay);
+
+  function shiftCalendarMonth(amount: number) {
+    const nextMonth = new Date(calendarYear, calendarMonthNumber - 1 + amount, 1);
+    setCalendarMonth(`${nextMonth.getFullYear()}-${String(nextMonth.getMonth() + 1).padStart(2, "0")}`);
+  }
 
   return (
     <div className="min-h-screen bg-ivory px-4 py-8 text-ink sm:px-6">
@@ -264,10 +278,53 @@ export default function Admin() {
           <section className="mt-6 rounded-card border border-saffron/30 bg-white p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="font-display text-xl font-semibold text-aubergine">Stay calendar</h2>
-              <input aria-label="Calendar month" type="month" value={calendarMonth} onChange={(e) => setCalendarMonth(e.target.value)} className="min-h-[44px] rounded-xl border border-aubergine/20 px-3" />
+              <div className="flex items-center gap-2">
+                <button type="button" aria-label="Previous month" onClick={() => shiftCalendarMonth(-1)} className="min-h-[42px] min-w-[42px] rounded-full border border-aubergine/20 text-lg text-aubergine hover:bg-blush/40">‹</button>
+                <input aria-label="Calendar month" type="month" value={calendarMonth} onChange={(e) => setCalendarMonth(e.target.value)} className="min-h-[42px] rounded-xl border border-aubergine/20 px-3" />
+                <button type="button" aria-label="Next month" onClick={() => shiftCalendarMonth(1)} className="min-h-[42px] min-w-[42px] rounded-full border border-aubergine/20 text-lg text-aubergine hover:bg-blush/40">›</button>
+              </div>
+            </div>
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+              <h3 className="font-display text-lg font-semibold text-aubergine">{calendarTitle}</h3>
+              <div aria-label="Calendar legend" className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-ink/75">
+                <span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-aubergine" />Confirmed</span>
+                <span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-saffron" />Pending</span>
+                <span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-rose" />Blocked</span>
+              </div>
+            </div>
+            <div className="mt-3 grid grid-cols-7 gap-1.5 sm:gap-2" role="grid" aria-label={calendarTitle}>
+              {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => (
+                <div key={day} role="columnheader" className="py-2 text-center text-[10px] font-semibold uppercase tracking-wide text-ink/55 sm:text-xs">{day}</div>
+              ))}
+              {calendarCells.map((day, index) => {
+                if (day === null) return <div key={`empty-${index}`} role="gridcell" aria-hidden="true" className="min-h-[68px] sm:min-h-[104px]" />;
+                const dayKey = `${calendarMonth}-${String(day).padStart(2, "0")}`;
+                const night = nightsByDate.get(dayKey);
+                const isToday = dayKey === todayIso;
+                const markerClass = night?.kind === "blocked"
+                  ? "border-rose/35 bg-rose/10 text-rose"
+                  : night?.kind === "pending"
+                    ? "border-saffron/45 bg-saffron/10 text-aubergine"
+                    : night
+                      ? "border-aubergine/25 bg-blush/60 text-aubergine"
+                      : "border-aubergine/10 bg-ivory/55 text-ink";
+                const description = !night ? "No booking" : night.kind === "blocked"
+                  ? `Blocked${night.reason ? `: ${night.reason}` : ""}`
+                  : `${night.kind === "pending" ? "Pending request" : "Confirmed stay"}: ${night.name ?? "Guest"}${night.ref ? ` (${night.ref})` : ""}`;
+                return (
+                  <div key={dayKey} role="gridcell" aria-label={`${dayKey}. ${description}`} title={description} className={`min-h-[68px] overflow-hidden rounded-xl border p-1.5 sm:min-h-[104px] sm:p-2 ${markerClass}`}>
+                    <div className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold ${isToday ? "bg-bougainvillea text-white" : ""}`}>{day}</div>
+                    {night && <div className="mt-1.5">
+                      <span aria-hidden="true" className={`mx-auto block h-2 w-2 rounded-full sm:hidden ${night.kind === "blocked" ? "bg-rose" : night.kind === "pending" ? "bg-saffron" : "bg-aubergine"}`} />
+                      <span className="hidden break-words text-[10px] font-semibold leading-tight sm:block">{night.kind === "blocked" ? "Blocked" : night.kind === "pending" ? `Pending · ${night.name ?? "Guest"}` : night.name ?? "Confirmed"}</span>
+                      {night.reason && <span className="hidden truncate text-[9px] leading-tight text-rose sm:block">{night.reason}</span>}
+                    </div>}
+                  </div>
+                );
+              })}
             </div>
             {calendarNights.length === 0 ? <p className="mt-5 text-sm text-ink/70">No stays or blocks this month.</p> : (
-              <ul className="mt-4 divide-y divide-saffron/20">
+              <ul className="hidden mt-4 divide-y divide-saffron/20">
                 {calendarNights.map((night) => <li key={night.night} className="flex flex-wrap justify-between gap-2 py-3 text-sm">
                   <time className="font-semibold text-aubergine">{night.night}</time>
                   <span className={night.kind === "blocked" ? "text-rose" : night.kind === "pending" ? "text-saffron" : "text-ink"}>
