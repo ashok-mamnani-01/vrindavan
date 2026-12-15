@@ -14,7 +14,7 @@ export default function HouseRules({ config }: HouseRulesProps) {
   return (
     <section className="mx-auto max-w-6xl px-5 py-16 sm:px-6 sm:py-20">
       <FadeContent className="grid gap-8 lg:grid-cols-2">
-        <div className="rounded-card border border-saffron/30 bg-blush/40 p-7">
+        <div className="royal-card bg-gradient-to-br from-blush/45 to-ivory p-7 sm:p-8">
           <div className="flex items-center gap-2 text-bougainvillea">
             <Clock className="h-5 w-5" aria-hidden="true" />
             <span className="text-xs font-semibold uppercase tracking-[0.2em]">Timings &amp; House Rules</span>
@@ -52,7 +52,7 @@ export default function HouseRules({ config }: HouseRulesProps) {
           </p>
         </div>
 
-        <div className="flex flex-col justify-between rounded-card border border-saffron/30 bg-ivory p-7 shadow-sm">
+        <div className="royal-card flex flex-col justify-between bg-ivory/95 p-7 sm:p-8">
           <div>
             <div className="flex items-center gap-2 text-bougainvillea">
               <MapPin className="h-5 w-5" aria-hidden="true" />

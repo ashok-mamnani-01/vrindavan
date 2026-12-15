@@ -29,12 +29,14 @@ export default function FAQ() {
   const [openIdx, setOpenIdx] = useState<number | null>(0);
 
   return (
-    <section id="faq" className="bg-blush/35 py-16 sm:py-20">
+    <section id="faq" className="border-t border-saffron/25 bg-blush/30 py-16 sm:py-24">
       <FadeContent className="mx-auto max-w-3xl px-5 sm:px-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-bougainvillea">Questions</p>
-        <h2 className="mt-2 font-display text-3xl font-semibold text-aubergine sm:text-4xl">
-          Frequently asked
-        </h2>
+        <div className="text-center">
+          <p className="text-xs font-semibold uppercase tracking-[0.26em] text-bougainvillea">Questions</p>
+          <h2 className="mt-2 font-display text-3xl font-semibold text-aubergine sm:text-4xl">
+            Frequently asked
+          </h2>
+        </div>
 
         <div className="mt-8 space-y-3">
           {FAQS.map((item, idx) => {
@@ -42,7 +44,7 @@ export default function FAQ() {
             return (
               <div
                 key={item.q}
-                className="overflow-hidden rounded-card border border-saffron/30 bg-ivory"
+                className="royal-card overflow-hidden bg-ivory/95"
               >
                 <button
                   type="button"

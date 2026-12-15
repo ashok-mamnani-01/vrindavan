@@ -56,8 +56,8 @@ export default function Decision() {
   }
 
   return (
-    <div className="min-h-screen bg-ivory px-4 py-12 text-ink">
-      <div className="mx-auto max-w-xl rounded-card border border-saffron/35 bg-ivory p-6 shadow-sm sm:p-8">
+    <div className="min-h-screen bg-gradient-to-b from-ivory via-ivory to-blush/35 px-4 py-12 text-ink">
+      <div className="royal-card mx-auto max-w-xl bg-ivory/95 p-6 sm:p-8">
         <Link to="/" className="text-xs font-semibold uppercase tracking-[0.2em] text-bougainvillea">
           74, Vrindavan
         </Link>

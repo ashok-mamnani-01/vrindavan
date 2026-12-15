@@ -4,8 +4,10 @@
 
 :root {
   --aubergine: #2e1a47;
+  --velvet: #1d0f30;
   --bougainvillea: #d6336c;
   --saffron: #f2a93b;
+  --gold-deep: #c87b12;
   --ivory: #fff8f0;
   --blush: #f7e1e7;
   --lavender: #cfc3ee;
@@ -21,8 +23,11 @@ body {
   font-family: "DM Sans", system-ui, sans-serif;
   background-color: var(--ivory);
   color: var(--ink);
-  background-image: radial-gradient(rgba(46, 26, 71, 0.03) 1px, transparent 0);
-  background-size: 24px 24px;
+  background-image:
+    radial-gradient(circle at 18% 0%, rgba(242, 169, 59, 0.08), transparent 45%),
+    radial-gradient(circle at 85% 20%, rgba(214, 51, 108, 0.06), transparent 40%),
+    radial-gradient(rgba(46, 26, 71, 0.035) 1px, transparent 0);
+  background-size: auto, auto, 24px 24px;
 }
 
 h1,
@@ -30,6 +35,19 @@ h2,
 h3,
 .font-display {
   font-family: "Playfair Display", Georgia, serif;
+}
+
+.royal-card {
+  position: relative;
+  border-radius: 22px;
+  border: 1px solid rgba(200, 123, 18, 0.35);
+  box-shadow:
+    0 16px 38px -18px rgba(29, 15, 48, 0.24),
+    inset 0 0 0 1px rgba(242, 169, 59, 0.16);
+}
+
+.royal-gold-gradient {
+  background: linear-gradient(135deg, #f2a93b 0%, #ffd98e 50%, #d4891e 100%);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -45,7 +63,7 @@ h3,
   }
 }
 
-/* Custom Twilight Bougainvillea styling for react-day-picker v10 */
+/* Custom Royal Twilight styling for react-day-picker v10 */
 .vrindavan-rdp {
   --rdp-accent-color: #2e1a47;
   --rdp-accent-background-color: #cfc3ee;
@@ -60,21 +78,28 @@ h3,
   margin: 0;
 }
 
+.vrindavan-rdp .rdp-month_caption {
+  font-family: "Playfair Display", Georgia, serif;
+  color: #2e1a47;
+  font-weight: 600;
+}
+
 .vrindavan-rdp .rdp-day_button {
   border-radius: 12px;
   font-weight: 500;
-  transition: transform 0.15s ease, background-color 0.15s ease;
+  transition: transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .vrindavan-rdp .day-available .rdp-day_button {
-  background-color: rgba(207, 195, 238, 0.48);
-  border: 1px solid rgba(46, 26, 71, 0.22);
+  background-color: rgba(207, 195, 238, 0.45);
+  border: 1px solid rgba(46, 26, 71, 0.2);
   color: #1e1b26;
 }
 
 .vrindavan-rdp .day-available .rdp-day_button:hover {
-  background-color: rgba(214, 51, 108, 0.18);
-  border-color: #d6336c;
+  background-color: rgba(242, 169, 59, 0.22);
+  border-color: #c87b12;
+  box-shadow: 0 2px 8px rgba(46, 26, 71, 0.12);
 }
 
 .vrindavan-rdp .day-booked .rdp-day_button {
@@ -89,10 +114,10 @@ h3,
 .vrindavan-rdp .day-pending .rdp-day_button {
   background: repeating-linear-gradient(
     -45deg,
-    rgba(242, 169, 59, 0.25),
-    rgba(242, 169, 59, 0.25) 5px,
-    rgba(255, 248, 240, 0.7) 5px,
-    rgba(255, 248, 240, 0.7) 10px
+    rgba(242, 169, 59, 0.26),
+    rgba(242, 169, 59, 0.26) 5px,
+    rgba(255, 248, 240, 0.72) 5px,
+    rgba(255, 248, 240, 0.72) 10px
   );
   border: 1px dashed #c87b12;
   color: #1e1b26;
@@ -101,8 +126,9 @@ h3,
 
 .vrindavan-rdp .day-selected .rdp-day_button,
 .vrindavan-rdp .rdp-selected .rdp-day_button {
-  background-color: #2e1a47 !important;
+  background: linear-gradient(135deg, #2e1a47 0%, #442466 100%) !important;
   color: #fff8f0 !important;
-  border-color: #2e1a47 !important;
+  border: 1px solid #f2a93b !important;
+  box-shadow: 0 4px 12px rgba(46, 26, 71, 0.28);
   text-decoration: none !important;
 }

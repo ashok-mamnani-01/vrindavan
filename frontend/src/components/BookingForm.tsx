@@ -97,8 +97,8 @@ export function BookingForm({
 
   if (success) {
     return (
-      <div className="rounded-card border border-saffron/40 bg-ivory p-6 shadow-sm sm:p-8">
-        <div className="inline-flex h-12 w-12 items-center justify-center rounded-full bg-blush text-bougainvillea">
+      <div className="royal-card bg-ivory/95 p-6 sm:p-8">
+        <div className="inline-flex h-12 w-12 items-center justify-center rounded-full border border-saffron/50 bg-aubergine text-saffron">
           <CheckCircle2 className="h-7 w-7" aria-hidden="true" />
         </div>
         <h3 className="mt-4 font-display text-2xl font-semibold text-aubergine">Request sent</h3>
@@ -138,14 +138,16 @@ export function BookingForm({
     <form
       onSubmit={handleSubmit(onSubmit)}
       noValidate
-      className="rounded-card border border-saffron/30 bg-ivory p-5 shadow-sm sm:p-6"
+      className="royal-card bg-ivory/95 p-5 sm:p-7"
     >
-      <h3 className="font-display text-xl font-semibold text-aubergine">Guest details</h3>
-      <p className="mt-1 text-xs text-ink/70">
-        {hasValidDates && selectedRange?.from && selectedRange?.to
-          ? `Requesting ${formatFriendlyDate(selectedRange.from)} → ${formatFriendlyDate(selectedRange.to)} (${nights} night${nights === 1 ? "" : "s"})`
-          : "Pick dates on the calendar to request your stay."}
-      </p>
+      <div className="border-b border-saffron/35 pb-4">
+        <h3 className="font-display text-xl font-semibold text-aubergine">Guest details</h3>
+        <p className="mt-1 text-xs font-medium text-ink/75">
+          {hasValidDates && selectedRange?.from && selectedRange?.to
+            ? `Requesting ${formatFriendlyDate(selectedRange.from)} → ${formatFriendlyDate(selectedRange.to)} (${nights} night${nights === 1 ? "" : "s"})`
+            : "Pick dates on the calendar to request your stay."}
+        </p>
+      </div>
 
       {/* Honeypot field hidden from real users */}
       <div className="sr-only" aria-hidden="true">
@@ -251,7 +253,7 @@ export function BookingForm({
         <button
           type="submit"
           disabled={isSubmitting}
-          className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-bougainvillea px-6 py-3 text-base font-semibold text-ivory shadow-sm transition hover:bg-bougainvillea/90 disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full border border-saffron/60 bg-gradient-to-r from-bougainvillea via-[#C92A61] to-[#B3203F] px-6 py-3 text-base font-semibold text-ivory shadow-lg shadow-aubergine/20 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
           {isSubmitting ? "Sending request…" : "Request booking"}

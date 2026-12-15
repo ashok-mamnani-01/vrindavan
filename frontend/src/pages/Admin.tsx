@@ -115,7 +115,7 @@ export default function Admin() {
       <div className="min-h-screen bg-ivory px-4 py-16 text-ink">
         <form
           onSubmit={handleLogin}
-          className="mx-auto max-w-sm rounded-card border border-saffron/35 bg-ivory p-7 shadow-sm"
+          className="royal-card mx-auto max-w-sm bg-ivory/95 p-7"
         >
           <Link to="/" className="text-xs font-semibold uppercase tracking-[0.2em] text-bougainvillea">
             74, Vrindavan

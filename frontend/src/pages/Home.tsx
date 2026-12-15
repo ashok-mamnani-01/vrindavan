@@ -64,10 +64,10 @@ export default function Home() {
         <Amenities />
         <Gallery />
 
-        <section id="book" className="mx-auto max-w-6xl px-5 py-16 sm:px-6 sm:py-20">
-          <div className="max-w-2xl">
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-bougainvillea">
-              Book Your Stay
+        <section id="book" className="mx-auto max-w-6xl px-5 py-16 sm:px-6 sm:py-24">
+          <div className="mx-auto max-w-2xl text-center">
+            <p className="text-xs font-semibold uppercase tracking-[0.26em] text-bougainvillea">
+              Royal Concierge
             </p>
             <h2 className="mt-2 font-display text-3xl font-semibold text-aubergine sm:text-4xl">
               Check availability &amp; request dates

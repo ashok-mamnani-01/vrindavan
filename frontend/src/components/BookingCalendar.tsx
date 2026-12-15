@@ -140,13 +140,15 @@ export function BookingCalendar({
     selected?.from && selected?.to ? countNights(selected.from, selected.to) : 0;
 
   return (
-    <div className="rounded-card border border-saffron/30 bg-ivory p-5 shadow-sm sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-saffron/25 pb-4">
-        <div className="flex items-center gap-2 text-aubergine">
-          <CalendarDays className="h-5 w-5 text-bougainvillea" aria-hidden="true" />
+    <div className="royal-card bg-ivory/95 p-5 sm:p-7">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-saffron/35 pb-4">
+        <div className="flex items-center gap-2.5 text-aubergine">
+          <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-saffron/45 bg-aubergine text-saffron">
+            <CalendarDays className="h-4 w-4" aria-hidden="true" />
+          </span>
           <h3 className="font-display text-xl font-semibold">Select check-in &amp; check-out</h3>
         </div>
-        {isLoading && <span className="text-xs text-ink/60">Updating calendar…</span>}
+        {isLoading && <span className="text-xs font-medium text-ink/60">Updating calendar…</span>}
       </div>
 
       <div className="mt-4 flex justify-center overflow-x-auto">
@@ -187,13 +189,13 @@ export function BookingCalendar({
       </div>
 
       {selected?.from && (
-        <div className="mt-3 rounded-2xl border border-aubergine/15 bg-blush/50 px-4 py-3 text-sm text-aubergine">
+        <div className="mt-3 rounded-2xl border border-saffron/45 bg-gradient-to-r from-blush/70 to-ivory px-4 py-3 text-sm text-aubergine shadow-sm">
           {selected.to ? (
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-semibold">
+              <span className="font-display text-base font-semibold">
                 {formatFriendlyDate(selected.from)} → {formatFriendlyDate(selected.to)}
               </span>
-              <span className="rounded-full bg-aubergine px-3 py-0.5 text-xs font-semibold text-ivory">
+              <span className="rounded-full border border-saffron/55 bg-aubergine px-3.5 py-0.5 text-xs font-semibold text-saffron">
                 {nights} night{nights === 1 ? "" : "s"}
               </span>
             </div>
