@@ -3,6 +3,7 @@
 <p style="margin:0 0 16px 0;font-size:15px;line-height:1.6;">
   Booking <strong>{{ booking.ref }}</strong> for <strong>{{ dates_label }}</strong> ({{ booking.name }}) has been <strong>cancelled</strong> by the {{ cancelled_by }}. The dates are now available again.
 </p>
+{% if cancellation_reason %}<p style="margin:0 0 16px 0;font-size:15px;line-height:1.6;"><strong>Reason:</strong> {{ cancellation_reason }}</p>{% endif %}
 <table role="presentation" cellspacing="0" cellpadding="0" border="0">
   <tr>
     <td align="center" bgcolor="#2E1A47" style="border-radius:999px;">

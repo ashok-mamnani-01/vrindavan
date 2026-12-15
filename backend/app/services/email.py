@@ -315,6 +315,7 @@ def notify_cancelled(db: Session, booking_id: int, cancelled_by: str, s: Setting
     ctx = {
         **_base_context(booking, s, "Booking cancelled"),
         "cancelled_by": cancelled_by,
+        "cancellation_reason": booking.reject_reason if cancelled_by == "owner" else None,
     }
     html, text = _render("e7_cancelled", ctx)
     send_and_log(db, booking.id, "E7_cancelled_guest", booking.email, "Booking cancelled", html, text, s, reply_to=s.OWNER_EMAIL)

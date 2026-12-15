@@ -26,7 +26,7 @@ def make_admin_token(s: Settings) -> str:
     return _ser(s, salt="admin-session").dumps({"role": "admin"})
 
 
-def verify_admin_token(token: str, s: Settings, max_age_hours: int = 12) -> bool:
+def verify_admin_token(token: str, s: Settings, max_age_hours: int = 8) -> bool:
     """Return True if the signed admin session token is valid and unexpired."""
     try:
         data = _ser(s, salt="admin-session").loads(token, max_age=max_age_hours * 3600)

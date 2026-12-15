@@ -144,8 +144,10 @@ def decide(
     return booking
 
 
-def cancel_booking(db: Session, booking_id: int, via: str = "guest_link") -> Booking:
+def cancel_booking(db: Session, booking_id: int, via: str = "guest_link", reason: str | None = None) -> Booking:
     """Cancel a pending or approved booking and release its nights."""
+    if via == "admin" and (not reason or len(reason.strip()) < 3):
+        raise Err("A reason is required to cancel a booking")
     res = db.execute(
         update(Booking)
         .where(Booking.id == booking_id, Booking.status.in_(("pending", "approved")))
@@ -153,6 +155,7 @@ def cancel_booking(db: Session, booking_id: int, via: str = "guest_link") -> Boo
             status="cancelled",
             decided_at=_utcnow_naive(),
             decided_via=via,
+            reject_reason=reason.strip() if reason else None,
         )
     )
     if res.rowcount != 1:
@@ -171,6 +174,18 @@ def block_dates(db: Session, start: date, end: date, reason: str = "Owner hold")
     if days < 1:
         raise Err("End date must be after start date")
     nights = [start + timedelta(days=i) for i in range(days)]
+    conflicts = db.execute(
+        select(BookedNight.night, BookedNight.kind, BookedNight.reason, Booking.name)
+        .outerjoin(Booking, Booking.id == BookedNight.booking_id)
+        .where(BookedNight.night.in_(nights))
+        .order_by(BookedNight.night)
+    ).all()
+    if conflicts:
+        details = "; ".join(
+            f"{night.isoformat()} is held by {name or (held_reason or kind)} ({kind})"
+            for night, kind, held_reason, name in conflicts
+        )
+        raise Conflict(f"Date conflicts: {details}")
     try:
         for night in nights:
             db.add(BookedNight(night=night, booking_id=None, kind="blocked", reason=reason.strip() or "Owner hold"))

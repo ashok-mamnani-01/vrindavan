@@ -1,11 +1,12 @@
 """Admin dashboard and scheduled cron routes."""
 import secrets
-from datetime import date
+from datetime import date, datetime, timedelta
 from typing import Literal
+from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, Header, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
@@ -35,19 +36,31 @@ def require_admin(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Admin login required.")
 
 
+def require_admin_write(
+    request: Request,
+    _: None = Depends(require_admin),
+    x_requested_with: str | None = Header(default=None, alias="X-Requested-With"),
+) -> None:
+    if x_requested_with != "admin":
+        raise HTTPException(status_code=403, detail="Invalid request header.")
+
+
 def _bg_notify(session_factory, fn, *args) -> None:
     with session_factory() as db:
         fn(db, *args)
 
 
 @router.post("/admin/login")
-@limiter.limit("10/15minutes")
+@limiter.limit("5/15minutes")
 def admin_login(
     request: Request,
     payload: AdminLogin,
     response: Response,
+    x_requested_with: str | None = Header(default=None, alias="X-Requested-With"),
     s: Settings = Depends(get_app_settings),
 ):
+    if x_requested_with != "admin":
+        raise HTTPException(status_code=403, detail="Invalid request header.")
     if not secrets.compare_digest(payload.password, s.ADMIN_PASSWORD):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Incorrect password.")
     token = make_admin_token(s)
@@ -57,12 +70,12 @@ def admin_login(
         httponly=True,
         samesite="lax",
         secure=(s.APP_ENV == "production"),
-        max_age=12 * 3600,
+        max_age=8 * 3600,
     )
     return {"authenticated": True}
 
 
-@router.post("/admin/logout")
+@router.post("/admin/logout", dependencies=[Depends(require_admin_write)])
 def admin_logout(response: Response):
     response.delete_cookie(COOKIE_NAME)
     return {"authenticated": False}
@@ -73,15 +86,43 @@ def admin_me():
     return {"authenticated": True}
 
 
+@router.get("/admin/stats", dependencies=[Depends(require_admin)])
+def admin_stats(db: Session = Depends(get_db), s: Settings = Depends(get_app_settings)):
+    today = datetime.now(ZoneInfo(s.TZ)).date()
+    month_start = today.replace(day=1)
+    month_end = (month_start.replace(day=28) + timedelta(days=4)).replace(day=1)
+    horizon = today + timedelta(days=90)
+    pending_count = len(db.scalars(select(Booking.id).where(Booking.status == "pending")).all())
+    upcoming_count = len(db.scalars(select(Booking.id).where(Booking.status == "approved", Booking.check_out >= today)).all())
+    nights_month = len(db.scalars(select(BookedNight.night).where(BookedNight.kind == "approved", BookedNight.night >= month_start, BookedNight.night < month_end)).all())
+    occupied_90 = len(db.scalars(select(BookedNight.night).where(BookedNight.kind == "approved", BookedNight.night >= today, BookedNight.night < horizon)).all())
+    return {"pending": pending_count, "upcoming": upcoming_count, "nightsThisMonth": nights_month, "occupancyNext90Days": round(occupied_90 / 90 * 100)}
+
+
+@router.get("/admin/calendar", dependencies=[Depends(require_admin)])
+def admin_calendar(month: str = Query(..., pattern=r"^\d{4}-\d{2}$"), db: Session = Depends(get_db)):
+    year, month_number = map(int, month.split("-"))
+    start = date(year, month_number, 1)
+    end = date(year + (month_number == 12), month_number % 12 + 1, 1)
+    rows = db.execute(select(BookedNight, Booking).outerjoin(Booking, BookedNight.booking_id == Booking.id).where(BookedNight.night >= start, BookedNight.night < end).order_by(BookedNight.night)).all()
+    return [{"night": night.night.isoformat(), "kind": night.kind, "reason": night.reason, "name": booking.name if booking else None, "ref": booking.ref if booking else None} for night, booking in rows]
+
+
 @router.get("/admin/bookings", dependencies=[Depends(require_admin)])
 def list_bookings(
     status_filter: str | None = Query(default=None, alias="status"),
+    search: str | None = Query(default=None, max_length=100),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=25, ge=1, le=100),
     db: Session = Depends(get_db),
 ):
     stmt = select(Booking).order_by(Booking.created_at.desc(), Booking.id.desc())
     if status_filter:
         stmt = stmt.where(Booking.status == status_filter)
-    rows = db.scalars(stmt).all()
+    if search:
+        needle = f"%{search.strip()}%"
+        stmt = stmt.where(or_(Booking.name.ilike(needle), Booking.email.ilike(needle), Booking.phone.ilike(needle), Booking.ref.ilike(needle)))
+    rows = db.scalars(stmt.offset((page - 1) * page_size).limit(page_size)).all()
     return [
         {
             "id": b.id,
@@ -104,22 +145,21 @@ def list_bookings(
     ]
 
 
-@router.post("/admin/bookings/{booking_id}/decision", dependencies=[Depends(require_admin)])
+@router.post("/admin/bookings/{booking_id}/decision", dependencies=[Depends(require_admin_write)])
 def admin_decide(
     booking_id: int,
     payload: AdminBookingDecision,
     request: Request,
-    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     s: Settings = Depends(get_app_settings),
 ):
     try:
         if payload.action in ("approve", "reject"):
             updated = decide(db, booking_id, payload.action, payload.reason, via="admin")
-            background_tasks.add_task(_bg_notify, request.app.state.session_factory, notify_decision, updated.id, s)
+            _bg_notify(request.app.state.session_factory, notify_decision, updated.id, s)
         else:
-            updated = cancel_booking(db, booking_id, via="admin")
-            background_tasks.add_task(_bg_notify, request.app.state.session_factory, notify_cancelled, updated.id, "owner", s)
+            updated = cancel_booking(db, booking_id, via="admin", reason=payload.reason)
+            _bg_notify(request.app.state.session_factory, notify_cancelled, updated.id, "owner", s)
     except Err as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except AlreadyDecided as exc:
@@ -133,7 +173,7 @@ def list_blocks(db: Session = Depends(get_db)):
     return [{"night": r.night.isoformat(), "reason": r.reason} for r in rows]
 
 
-@router.post("/admin/blocks", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_admin)])
+@router.post("/admin/blocks", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_admin_write)])
 def create_blocks(payload: AdminBlockRequest, db: Session = Depends(get_db)):
     try:
         nights = block_dates(db, payload.start, payload.end, payload.reason)
@@ -144,7 +184,7 @@ def create_blocks(payload: AdminBlockRequest, db: Session = Depends(get_db)):
     return {"blocked": [n.isoformat() for n in nights]}
 
 
-@router.delete("/admin/blocks", dependencies=[Depends(require_admin)])
+@router.delete("/admin/blocks", dependencies=[Depends(require_admin_write)])
 def delete_blocks(
     start: date = Query(...),
     end: date = Query(...),
@@ -187,3 +227,4 @@ def cron_expire(
     if not token or not secrets.compare_digest(token, s.CRON_SECRET):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid cron secret.")
     return run_expiry_and_reminders(request.app.state.session_factory, s)
+

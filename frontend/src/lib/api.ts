@@ -88,6 +88,8 @@ export type EmailLogEntry = {
   createdAt: string;
 };
 
+export type AdminCalendarNight = { night: string; kind: string; reason?: string | null; name?: string | null; ref?: string | null };
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -97,12 +99,13 @@ export class ApiError extends Error {
 }
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
+  const headers = { "Content-Type": "application/json", ...(options?.headers ?? {}) } as Record<string, string>;
+  if (["POST", "DELETE"].includes(options?.method ?? "GET") && url.startsWith("/api/admin/")) {
+    headers["X-Requested-With"] = "admin";
+  }
   const res = await fetch(url, {
     credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      ...(options?.headers ?? {}),
-    },
+    headers,
     ...options,
   });
 
@@ -143,14 +146,16 @@ export const api = {
   postCancel: (token: string) =>
     request<CancelInfo>(`/api/cancel/${encodeURIComponent(token)}`, { method: "POST" }),
   adminMe: () => request<{ authenticated: boolean }>("/api/admin/me"),
+  adminStats: () => request<{ pending: number; upcoming: number; nightsThisMonth: number; occupancyNext90Days: number }>("/api/admin/stats"),
+  adminCalendar: (month: string) => request<AdminCalendarNight[]>(`/api/admin/calendar?month=${encodeURIComponent(month)}`),
   adminLogin: (password: string) =>
     request<{ authenticated: boolean }>("/api/admin/login", {
       method: "POST",
       body: JSON.stringify({ password }),
     }),
   adminLogout: () => request<{ authenticated: boolean }>("/api/admin/logout", { method: "POST" }),
-  adminBookings: (status?: string) =>
-    request<AdminBooking[]>(status ? `/api/admin/bookings?status=${encodeURIComponent(status)}` : "/api/admin/bookings"),
+  adminBookings: (status?: string, page = 1) =>
+    request<AdminBooking[]>(`/api/admin/bookings?${status ? `status=${encodeURIComponent(status)}&` : ""}page=${page}`),
   adminDecide: (id: number, action: "approve" | "reject" | "cancel", reason?: string) =>
     request<{ id: number; ref: string; status: string }>(`/api/admin/bookings/${id}/decision`, {
       method: "POST",

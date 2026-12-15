@@ -1,9 +1,10 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { api, type AdminBlock, type AdminBooking, type EmailLogEntry } from "../lib/api";
+import { api, type AdminBlock, type AdminBooking, type AdminCalendarNight, type EmailLogEntry } from "../lib/api";
 import { formatIsoLocal } from "../lib/dates";
 
-type Tab = "pending" | "upcoming" | "past" | "blocks" | "emails";
+type Tab = "pending" | "upcoming" | "past" | "calendar" | "blocks" | "emails";
+type AdminStats = { pending: number; upcoming: number; nightsThisMonth: number; occupancyNext90Days: number };
 
 export default function Admin() {
   const [authed, setAuthed] = useState<boolean | null>(null);
@@ -14,9 +15,17 @@ export default function Admin() {
   const [bookings, setBookings] = useState<AdminBooking[]>([]);
   const [blocks, setBlocks] = useState<AdminBlock[]>([]);
   const [logs, setLogs] = useState<EmailLogEntry[]>([]);
+  const [stats, setStats] = useState<AdminStats>({ pending: 0, upcoming: 0, nightsThisMonth: 0, occupancyNext90Days: 0 });
+  const [calendarNights, setCalendarNights] = useState<AdminCalendarNight[]>([]);
+  const [calendarMonth, setCalendarMonth] = useState(() => formatIsoLocal(new Date()).slice(0, 7));
+  const [search, setSearch] = useState("");
+  const [bookingPage, setBookingPage] = useState(1);
+  const [hasNextBookingPage, setHasNextBookingPage] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const [rejectTarget, setRejectTarget] = useState<AdminBooking | null>(null);
+  const [approvalTarget, setApprovalTarget] = useState<AdminBooking | null>(null);
+  const approvalDialogRef = useRef<HTMLDialogElement>(null);
   const [rejectReason, setRejectReason] = useState("");
 
   const [blockStart, setBlockStart] = useState("");
@@ -24,14 +33,17 @@ export default function Admin() {
   const [blockReason, setBlockReason] = useState("Family use");
 
   async function refreshAll() {
-    const [b, bl, em] = await Promise.all([
-      api.adminBookings(),
+    const [b, bl, em, st] = await Promise.all([
+      api.adminBookings(undefined, bookingPage),
       api.adminBlocks(),
       api.adminEmailLogs(),
+      api.adminStats(),
     ]);
     setBookings(b);
+    setHasNextBookingPage(b.length === 25);
     setBlocks(bl);
     setLogs(em);
+    setStats(st);
   }
 
   useEffect(() => {
@@ -43,6 +55,31 @@ export default function Admin() {
       })
       .catch(() => setAuthed(false));
   }, []);
+
+  useEffect(() => {
+    if (!authed) return;
+    const timer = window.setInterval(() => void refreshAll(), 60_000);
+    const refreshOnFocus = () => void refreshAll();
+    window.addEventListener("focus", refreshOnFocus);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshOnFocus);
+    };
+  }, [authed, bookingPage]);
+
+  useEffect(() => {
+    if (authed && tab === "calendar") {
+      api.adminCalendar(calendarMonth).then(setCalendarNights).catch((err) => setActionError(err instanceof Error ? err.message : "Could not load calendar."));
+    }
+  }, [authed, tab, calendarMonth]);
+
+  useEffect(() => {
+    const dialog = approvalDialogRef.current;
+    if (approvalTarget && dialog && !dialog.open) dialog.showModal();
+    return () => {
+      if (dialog?.open) dialog.close();
+    };
+  }, [approvalTarget]);
 
   async function handleLogin(e: FormEvent) {
     e.preventDefault();
@@ -144,7 +181,9 @@ export default function Admin() {
     );
   }
 
-  const displayedBookings = tab === "pending" ? pending : tab === "upcoming" ? upcoming : past;
+  const displayedBookings = (tab === "pending" ? pending : tab === "upcoming" ? upcoming : past).filter((b) =>
+    `${b.name} ${b.email} ${b.phone} ${b.ref}`.toLowerCase().includes(search.toLowerCase().trim()),
+  );
 
   return (
     <div className="min-h-screen bg-ivory px-4 py-8 text-ink sm:px-6">
@@ -168,12 +207,27 @@ export default function Admin() {
           </button>
         </div>
 
+        <section aria-label="Overview" className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {[
+            [stats.pending, "Pending requests"],
+            [stats.upcoming, "Upcoming stays"],
+            [stats.nightsThisMonth, "Nights this month"],
+            [`${stats.occupancyNext90Days}%`, "Occupancy next 90 days"],
+          ].map(([value, label]) => (
+            <div key={label} className="rounded-card border border-saffron/30 bg-white p-4">
+              <div className="font-display text-2xl font-semibold text-aubergine">{value}</div>
+              <div className="mt-1 text-xs text-ink/70">{label}</div>
+            </div>
+          ))}
+        </section>
+
         <div className="mt-6 flex flex-wrap gap-2">
           {(
             [
               ["pending", `Pending (${pending.length})`],
               ["upcoming", `Upcoming (${upcoming.length})`],
               ["past", `Past & Decided (${past.length})`],
+              ["calendar", "Calendar"],
               ["blocks", `Blocked Dates (${blocks.length})`],
               ["emails", `Email Log (${logs.length})`],
             ] as const
@@ -200,6 +254,33 @@ export default function Admin() {
         )}
 
         {(tab === "pending" || tab === "upcoming" || tab === "past") && (
+          <label className="mt-5 block max-w-md text-xs font-semibold text-aubergine">
+            Search bookings
+            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name, email, phone or reference" className="mt-1 min-h-[44px] w-full rounded-xl border border-aubergine/20 bg-white px-3 text-sm font-normal" />
+          </label>
+        )}
+
+        {tab === "calendar" && (
+          <section className="mt-6 rounded-card border border-saffron/30 bg-white p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="font-display text-xl font-semibold text-aubergine">Stay calendar</h2>
+              <input aria-label="Calendar month" type="month" value={calendarMonth} onChange={(e) => setCalendarMonth(e.target.value)} className="min-h-[44px] rounded-xl border border-aubergine/20 px-3" />
+            </div>
+            {calendarNights.length === 0 ? <p className="mt-5 text-sm text-ink/70">No stays or blocks this month.</p> : (
+              <ul className="mt-4 divide-y divide-saffron/20">
+                {calendarNights.map((night) => <li key={night.night} className="flex flex-wrap justify-between gap-2 py-3 text-sm">
+                  <time className="font-semibold text-aubergine">{night.night}</time>
+                  <span className={night.kind === "blocked" ? "text-rose" : night.kind === "pending" ? "text-saffron" : "text-ink"}>
+                    {night.kind === "blocked" ? `Blocked${night.reason ? ` · ${night.reason}` : ""}` : `${night.kind === "pending" ? "Pending: " : ""}${night.name ?? "Booking"} (${night.ref ?? ""})`}
+                  </span>
+                </li>)}
+              </ul>
+            )}
+          </section>
+        )}
+
+        {(tab === "pending" || tab === "upcoming" || tab === "past") && (
+          <>
           <div className="mt-6 overflow-x-auto rounded-card border border-saffron/30 bg-ivory">
             <table className="w-full text-left text-sm">
               <thead className="bg-blush/50 text-xs uppercase text-aubergine">
@@ -244,7 +325,7 @@ export default function Admin() {
                         <div className="flex gap-2">
                           <button
                             type="button"
-                            onClick={() => handleDecision(b.id, "approve")}
+                            onClick={() => setApprovalTarget(b)}
                             className="rounded-full bg-aubergine px-3 py-1.5 text-xs font-semibold text-ivory"
                           >
                             Approve
@@ -264,7 +345,10 @@ export default function Admin() {
                       {b.status === "approved" && (
                         <button
                           type="button"
-                          onClick={() => handleDecision(b.id, "cancel")}
+                          onClick={() => {
+                            const reason = window.prompt(`Reason for cancelling ${b.name}'s booking?`);
+                            if (reason?.trim()) handleDecision(b.id, "cancel", reason.trim());
+                          }}
                           className="rounded-full border border-rose px-3 py-1.5 text-xs font-semibold text-rose"
                         >
                           Cancel booking
@@ -276,6 +360,12 @@ export default function Admin() {
               </tbody>
             </table>
           </div>
+          <div className="mt-3 flex items-center justify-end gap-3 text-sm">
+            <button type="button" disabled={bookingPage === 1} onClick={() => setBookingPage((page) => page - 1)} className="min-h-[40px] rounded-full border border-aubergine/25 px-4 text-aubergine disabled:opacity-40">Previous</button>
+            <span className="text-ink/70">Page {bookingPage}</span>
+            <button type="button" disabled={!hasNextBookingPage} onClick={() => setBookingPage((page) => page + 1)} className="min-h-[40px] rounded-full border border-aubergine/25 px-4 text-aubergine disabled:opacity-40">Next</button>
+          </div>
+          </>
         )}
 
         {tab === "blocks" && (
@@ -388,6 +478,50 @@ export default function Admin() {
         )}
       </div>
 
+      {approvalTarget && (
+        <dialog
+          ref={approvalDialogRef}
+          aria-labelledby="approve-dialog-title"
+          aria-describedby="approve-dialog-description"
+          onCancel={(event) => {
+            event.preventDefault();
+            setApprovalTarget(null);
+          }}
+          className="w-[calc(100%-2rem)] max-w-md rounded-3xl border border-saffron/30 bg-ivory p-0 text-ink shadow-2xl backdrop:bg-ink/60"
+        >
+          <div className="p-6 sm:p-7">
+            <div className="text-xs font-semibold uppercase tracking-[0.18em] text-bougainvillea">Booking approval</div>
+            <h2 id="approve-dialog-title" className="mt-2 font-display text-2xl font-semibold text-aubergine">
+              Confirm this booking?
+            </h2>
+            <p id="approve-dialog-description" className="mt-2 text-sm leading-6 text-ink/75">
+              Approve <strong className="text-aubergine">{approvalTarget.name}</strong> for {approvalTarget.checkIn} to {approvalTarget.checkOut} ({approvalTarget.nights} {approvalTarget.nights === 1 ? "night" : "nights"}, {approvalTarget.guests} guests)? A confirmation email will be sent.
+            </p>
+            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setApprovalTarget(null)}
+                className="min-h-[46px] rounded-full border border-aubergine/25 px-5 text-sm font-semibold text-aubergine hover:bg-blush/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bougainvillea"
+              >
+                Go back
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const booking = approvalTarget;
+                  setApprovalTarget(null);
+                  void handleDecision(booking.id, "approve");
+                }}
+                className="min-h-[46px] rounded-full bg-aubergine px-5 text-sm font-semibold text-ivory hover:bg-aubergine/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bougainvillea"
+              >
+                Approve booking
+              </button>
+            </div>
+          </div>
+        </dialog>
+      )}
+
       {rejectTarget && (
         <div
           role="dialog"
@@ -403,11 +537,19 @@ export default function Admin() {
             </p>
             <textarea
               rows={3}
+              required
+              minLength={3}
               value={rejectReason}
               onChange={(e) => setRejectReason(e.target.value)}
               className="mt-3 w-full rounded-xl border border-aubergine/25 p-3 text-sm"
               placeholder="e.g. Dates reserved for family maintenance"
             />
+            <div className="mt-2 flex flex-wrap gap-2">
+              {["Dates not available", "Maintenance", "Family use", "Too many guests"].map((reason) => (
+                <button key={reason} type="button" onClick={() => setRejectReason(reason)} className="rounded-full border border-aubergine/20 px-3 py-1.5 text-xs text-aubergine">{reason}</button>
+              ))}
+            </div>
+            <p className="mt-2 text-xs text-ink/70">Guest will see: could not be confirmed due to: {rejectReason || "…"}</p>
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
@@ -418,8 +560,9 @@ export default function Admin() {
               </button>
               <button
                 type="button"
+                disabled={rejectReason.trim().length < 3}
                 onClick={() => handleDecision(rejectTarget.id, "reject", rejectReason)}
-                className="rounded-full bg-rose px-4 py-2 text-xs font-semibold text-ivory"
+                className="rounded-full bg-rose px-4 py-2 text-xs font-semibold text-ivory disabled:opacity-50"
               >
                 Send rejection
               </button>
