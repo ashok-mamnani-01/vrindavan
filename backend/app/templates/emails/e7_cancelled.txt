@@ -1,0 +1,3 @@
+Booking {{ booking.ref }} for {{ dates_label }} ({{ booking.name }}) has been cancelled by the {{ cancelled_by }}. The dates are now available again.
+
+{{ site_url }}

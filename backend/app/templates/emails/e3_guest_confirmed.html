@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block content %}
+<p style="margin:0 0 16px 0;font-size:15px;line-height:1.6;">
+  Wonderful news, {{ booking.name }}! Your stay at <strong>74, Vrindavan</strong> is confirmed. A calendar invite (<code>.ics</code>) is attached.
+</p>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#FFF8F0;border:1px solid #F7E1E7;border-radius:12px;margin:0 0 20px 0;">
+  <tr><td style="padding:16px 18px;font-size:14px;line-height:1.7;">
+    <div><strong>Reference:</strong> {{ booking.ref }}</div>
+    <div><strong>Dates:</strong> {{ dates_label }} ({{ booking.nights }} night{{ 's' if booking.nights != 1 else '' }})</div>
+    <div><strong>Check-in / Check-out:</strong> {{ checkin_time }} / {{ checkout_time }}</div>
+    <div><strong>Guests:</strong> {{ booking.guests }}</div>
+    <div><strong>Address:</strong> {{ property_address }}</div>
+    {% if caretaker_phone %}<div><strong>Caretaker:</strong> {{ caretaker_phone }}</div>{% endif %}
+    <div><strong>Directions:</strong> <a href="{{ property_map_url }}" style="color:#D6336C;">Open map</a></div>
+  </td></tr>
+</table>
+<p style="margin:0 0 16px 0;font-size:13px;line-height:1.6;color:#524A63;">
+  House notes: Please keep outdoor music low after 10:00 pm and leave the kitchen tidy before check-out.
+</p>
+<table role="presentation" cellspacing="0" cellpadding="0" border="0">
+  <tr>
+    <td align="center" bgcolor="#B3203F" style="border-radius:999px;">
+      <a href="{{ cancel_url }}" target="_blank" style="display:inline-block;padding:10px 20px;font-size:13px;font-weight:bold;color:#FFF8F0;text-decoration:none;border-radius:999px;">Cancel booking</a>
+    </td>
+  </tr>
+</table>
+{% endblock %}

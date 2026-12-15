@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block content %}
+<p style="margin:0 0 16px 0;font-size:15px;line-height:1.6;">
+  {% if is_reminder %}Reminder: {% endif %}<strong>{{ booking.name }}</strong> has requested a booking for
+  <strong>{{ booking.nights }} night(s)</strong> from <strong>{{ dates_label }}</strong>.
+</p>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#FFF8F0;border:1px solid #F7E1E7;border-radius:12px;margin:0 0 20px 0;">
+  <tr><td style="padding:16px 18px;font-size:14px;line-height:1.7;">
+    <div><strong>Reference:</strong> {{ booking.ref }}</div>
+    <div><strong>Dates:</strong> {{ dates_label }} ({{ booking.nights }} night{{ 's' if booking.nights != 1 else '' }})</div>
+    <div><strong>Guest:</strong> {{ booking.name }} ({{ booking.guests }} guest{{ 's' if booking.guests != 1 else '' }})</div>
+    <div><strong>Email:</strong> {{ booking.email }}</div>
+    <div><strong>Phone:</strong> {{ booking.phone }}</div>
+    <div><strong>Comments:</strong> {{ booking.comments }}</div>
+  </td></tr>
+</table>
+<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 16px 0;">
+  <tr>
+    <td align="center" bgcolor="#2E1A47" style="border-radius:999px;">
+      <a href="{{ approve_url }}" target="_blank" style="display:inline-block;padding:12px 24px;font-size:14px;font-weight:bold;color:#FFF8F0;text-decoration:none;border-radius:999px;">&#9989; Approve</a>
+    </td>
+    <td width="12"></td>
+    <td align="center" bgcolor="#B3203F" style="border-radius:999px;">
+      <a href="{{ reject_url }}" target="_blank" style="display:inline-block;padding:12px 24px;font-size:14px;font-weight:bold;color:#FFF8F0;text-decoration:none;border-radius:999px;">&#10060; Reject</a>
+    </td>
+  </tr>
+</table>
+<p style="margin:0;font-size:13px;line-height:1.5;color:#524A63;">
+  Links open a confirmation page. Rejecting asks for a reason. Unanswered requests expire automatically after {{ expiry_hours }} hours.
+</p>
+{% endblock %}

@@ -1,0 +1,12 @@
+Hi {{ booking.name }},
+
+Your booking at 74, Vrindavan is confirmed! (Ref: {{ booking.ref }})
+
+Dates: {{ dates_label }} ({{ booking.nights }} night(s))
+Check-in: {{ checkin_time }} | Check-out: {{ checkout_time }}
+Guests: {{ booking.guests }}
+Address: {{ property_address }}
+Map: {{ property_map_url }}
+{% if caretaker_phone %}Caretaker: {{ caretaker_phone }}{% endif %}
+
+Need to cancel? {{ cancel_url }}

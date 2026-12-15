@@ -1,0 +1,5 @@
+Dear {{ booking.name }},
+
+Your booking for {{ booking.check_in.isoformat() }} to {{ booking.check_out.isoformat() }} could not be confirmed due to the following reason: {{ booking.reject_reason }}.
+
+You're welcome to request other dates at {{ site_url }}.

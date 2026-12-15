@@ -1,0 +1,108 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --aubergine: #2e1a47;
+  --bougainvillea: #d6336c;
+  --saffron: #f2a93b;
+  --ivory: #fff8f0;
+  --blush: #f7e1e7;
+  --lavender: #cfc3ee;
+  --ink: #1e1b26;
+  --rose: #b3203f;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: "DM Sans", system-ui, sans-serif;
+  background-color: var(--ivory);
+  color: var(--ink);
+  background-image: radial-gradient(rgba(46, 26, 71, 0.03) 1px, transparent 0);
+  background-size: 24px 24px;
+}
+
+h1,
+h2,
+h3,
+.font-display {
+  font-family: "Playfair Display", Georgia, serif;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Custom Twilight Bougainvillea styling for react-day-picker v10 */
+.vrindavan-rdp {
+  --rdp-accent-color: #2e1a47;
+  --rdp-accent-background-color: #cfc3ee;
+  --rdp-day-height: 44px;
+  --rdp-day-width: 44px;
+  --rdp-day_button-height: 42px;
+  --rdp-day_button-width: 42px;
+  --rdp-range_start-date-background-color: #2e1a47;
+  --rdp-range_end-date-background-color: #2e1a47;
+  --rdp-range_middle-background-color: #2e1a47;
+  --rdp-range_middle-color: #fff8f0;
+  margin: 0;
+}
+
+.vrindavan-rdp .rdp-day_button {
+  border-radius: 12px;
+  font-weight: 500;
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+.vrindavan-rdp .day-available .rdp-day_button {
+  background-color: rgba(207, 195, 238, 0.48);
+  border: 1px solid rgba(46, 26, 71, 0.22);
+  color: #1e1b26;
+}
+
+.vrindavan-rdp .day-available .rdp-day_button:hover {
+  background-color: rgba(214, 51, 108, 0.18);
+  border-color: #d6336c;
+}
+
+.vrindavan-rdp .day-booked .rdp-day_button {
+  background-color: rgba(179, 32, 63, 0.14);
+  border: 1px solid rgba(179, 32, 63, 0.35);
+  color: #b3203f;
+  text-decoration: line-through;
+  opacity: 0.9;
+  cursor: not-allowed;
+}
+
+.vrindavan-rdp .day-pending .rdp-day_button {
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(242, 169, 59, 0.25),
+    rgba(242, 169, 59, 0.25) 5px,
+    rgba(255, 248, 240, 0.7) 5px,
+    rgba(255, 248, 240, 0.7) 10px
+  );
+  border: 1px dashed #c87b12;
+  color: #1e1b26;
+  cursor: not-allowed;
+}
+
+.vrindavan-rdp .day-selected .rdp-day_button,
+.vrindavan-rdp .rdp-selected .rdp-day_button {
+  background-color: #2e1a47 !important;
+  color: #fff8f0 !important;
+  border-color: #2e1a47 !important;
+  text-decoration: none !important;
+}

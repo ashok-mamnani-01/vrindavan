@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block content %}
+<p style="margin:0 0 16px 0;font-size:15px;line-height:1.6;">
+  Hi {{ booking.name }}, we received your stay request and it is currently <strong>awaiting owner approval</strong>.
+</p>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#FFF8F0;border:1px solid #F7E1E7;border-radius:12px;margin:0 0 20px 0;">
+  <tr><td style="padding:16px 18px;font-size:14px;line-height:1.7;">
+    <div><strong>Reference:</strong> {{ booking.ref }}</div>
+    <div><strong>Dates:</strong> {{ dates_label }} ({{ booking.nights }} night{{ 's' if booking.nights != 1 else '' }})</div>
+    <div><strong>Guests:</strong> {{ booking.guests }}</div>
+    <div><strong>Notes:</strong> {{ booking.comments }}</div>
+  </td></tr>
+</table>
+<p style="margin:0 0 18px 0;font-size:14px;line-height:1.6;">
+  You'll receive another email as soon as the owner decides. Need to cancel your request?
+</p>
+<table role="presentation" cellspacing="0" cellpadding="0" border="0">
+  <tr>
+    <td align="center" bgcolor="#B3203F" style="border-radius:999px;">
+      <a href="{{ cancel_url }}" target="_blank" style="display:inline-block;padding:11px 22px;font-size:13px;font-weight:bold;color:#FFF8F0;text-decoration:none;border-radius:999px;">Cancel request</a>
+    </td>
+  </tr>
+</table>
+{% endblock %}

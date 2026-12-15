@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<p style="margin:0 0 16px 0;font-size:15px;line-height:1.6;">
+  The pending booking request <strong>{{ booking.ref }}</strong> ({{ booking.name }}, {{ dates_label }}) expired after {{ expiry_hours }} hours without a decision. The dates have been released.
+</p>
+<table role="presentation" cellspacing="0" cellpadding="0" border="0">
+  <tr>
+    <td align="center" bgcolor="#2E1A47" style="border-radius:999px;">
+      <a href="{{ site_url }}" target="_blank" style="display:inline-block;padding:11px 22px;font-size:13px;font-weight:bold;color:#FFF8F0;text-decoration:none;border-radius:999px;">View calendar</a>
+    </td>
+  </tr>
+</table>
+{% endblock %}
