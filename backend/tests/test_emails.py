@@ -146,3 +146,15 @@ def test_e5_e6_e7_and_failed_email_logged(env, monkeypatch):
         failed = db.query(EmailLog).filter(EmailLog.status == "failed").all()
         assert len(failed) == 1
         assert "smtp down" in (failed[0].error or "")
+
+
+def test_from_email_override_used_when_set(monkeypatch):
+    monkeypatch.setattr(core.smtplib, "SMTP", CaptureSMTP)
+    CaptureSMTP.sent.clear()
+    s = Settings(
+        _env_file=None,
+        SMTP_USER="c8b0f0001@smtp-brevo.com",
+        FROM_EMAIL="ashok.mamnani01@gmail.com",
+    )
+    assert core.send_email("guest@example.com", "Hi", "<b>hi</b>", "hi", s) is True
+    assert CaptureSMTP.sent[0]["From"] == "74 Vrindavan Bookings <ashok.mamnani01@gmail.com>"
