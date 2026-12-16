@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block content %}
+<p style="margin:0 0 16px 0;font-size:15px;line-height:1.6;">
+  Dear {{ booking.name }}, your booking for <strong>{{ dates_label }}</strong> could <strong>not</strong> be confirmed due to the following reason:
+</p>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#F7E1E7;border-left:4px solid #B3203F;border-radius:8px;margin:0 0 20px 0;">
+  <tr><td style="padding:14px 18px;font-size:15px;line-height:1.6;color:#1E1B26;">
+    <strong>{{ booking.reject_reason }}</strong>
+  </td></tr>
+</table>
+<p style="margin:0 0 18px 0;font-size:14px;line-height:1.6;">
+  You're welcome to request other dates at 74, Vrindavan.
+</p>
+<table role="presentation" cellspacing="0" cellpadding="0" border="0">
+  <tr>
+    <td align="center" bgcolor="#D6336C" style="border-radius:999px;">
+      <a href="{{ site_url }}" target="_blank" style="display:inline-block;padding:11px 22px;font-size:14px;font-weight:bold;color:#FFF8F0;text-decoration:none;border-radius:999px;">Pick other dates</a>
+    </td>
+  </tr>
+</table>
+{% endblock %}

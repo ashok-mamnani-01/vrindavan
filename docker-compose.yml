@@ -1,0 +1,13 @@
+services:
+  app:
+    build: .
+    container_name: vrindavan74
+    ports:
+      - "8080:8080"
+    env_file: .env
+    volumes:
+      - vrindavan_data:/app/data
+    restart: unless-stopped
+
+volumes:
+  vrindavan_data:

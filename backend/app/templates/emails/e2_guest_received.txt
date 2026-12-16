@@ -1,0 +1,9 @@
+Hi {{ booking.name }},
+
+We received your stay request for 74, Vrindavan (Ref: {{ booking.ref }}). It is awaiting owner approval.
+
+Dates: {{ dates_label }} ({{ booking.nights }} night(s))
+Guests: {{ booking.guests }}
+Notes: {{ booking.comments }}
+
+Need to cancel this request? Visit: {{ cancel_url }}

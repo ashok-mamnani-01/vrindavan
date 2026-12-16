@@ -1,0 +1,3 @@
+Request {{ booking.ref }} ({{ booking.name }}, {{ dates_label }}) expired after {{ expiry_hours }} hours without a decision. The dates have been released.
+
+View calendar: {{ site_url }}

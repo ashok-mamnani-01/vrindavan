@@ -1,0 +1,13 @@
+{% if is_reminder %}Reminder: {% endif %}{{ booking.name }} has requested a booking at 74, Vrindavan.
+
+Reference: {{ booking.ref }}
+Dates: {{ dates_label }} ({{ booking.nights }} night(s))
+Guests: {{ booking.guests }}
+Email: {{ booking.email }}
+Phone: {{ booking.phone }}
+Comments: {{ booking.comments }}
+
+Approve: {{ approve_url }}
+Reject: {{ reject_url }}
+
+Links open a confirmation page. Rejecting asks for a reason. Unanswered requests expire after {{ expiry_hours }} hours.

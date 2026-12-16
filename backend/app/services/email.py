@@ -1,0 +1,322 @@
+"""Email rendering, .ics calendar invites, SMTP delivery, and EmailLog persistence."""
+import logging
+import smtplib
+import ssl
+from contextvars import ContextVar
+from datetime import datetime, time
+from email.message import EmailMessage
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from icalendar import Calendar, Event
+from jinja2 import Environment, FileSystemLoader, select_autoescape
+from sqlalchemy.orm import Session
+
+from app.config import Settings
+from app.models import Booking, EmailLog
+from app.services.tokens import make_token
+
+log = logging.getLogger("email")
+_last_send_error: ContextVar[str | None] = ContextVar("_last_send_error", default=None)
+
+_TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates" / "emails"
+_env = Environment(
+    loader=FileSystemLoader(str(_TEMPLATES_DIR)),
+    autoescape=select_autoescape(["html", "xml"]),
+)
+
+
+def _parse_hhmm(value: str, default: tuple[int, int]) -> time:
+    try:
+        hh, mm = value.split(":")
+        return time(int(hh), int(mm))
+    except Exception:
+        return time(*default)
+
+
+def build_ics(booking: Booking, s: Settings) -> bytes:
+    """Build a standard VCALENDAR invite for an approved stay."""
+    tz = ZoneInfo(s.TZ)
+    ci_time = _parse_hhmm(s.CHECKIN_TIME, (12, 0))
+    co_time = _parse_hhmm(s.CHECKOUT_TIME, (11, 0))
+
+    cal = Calendar()
+    cal.add("prodid", "-//74 Vrindavan//Booking App//EN")
+    cal.add("version", "2.0")
+
+    event = Event()
+    event.add("uid", f"{booking.ref or booking.id}@vrindavan74")
+    event.add("summary", f"Stay at 74, Vrindavan ({booking.ref})")
+    event.add("dtstart", datetime.combine(booking.check_in, ci_time, tzinfo=tz))
+    event.add("dtend", datetime.combine(booking.check_out, co_time, tzinfo=tz))
+    event.add("location", s.PROPERTY_ADDRESS)
+    event.add(
+        "description",
+        f"Reference: {booking.ref}\nGuests: {booking.guests}\nNotes: {booking.comments}\nMap: {s.PROPERTY_MAP_URL}",
+    )
+    cal.add_component(event)
+    return cal.to_ical()
+
+
+def _send_with_error(
+    to: str,
+    subject: str,
+    html: str,
+    text: str,
+    s: Settings,
+    reply_to: str | None = None,
+    attachments: list[tuple[str, bytes, str]] | None = None,
+) -> tuple[bool, str | None]:
+    real_to = to
+    if s.EMAIL_MODE == "test":
+        to = s.TEST_RECIPIENT
+        subject = f"[TEST → {real_to}] {subject}"
+
+    msg = EmailMessage()
+    sender_email = s.FROM_EMAIL or s.SMTP_USER
+    msg["From"] = f"{s.FROM_NAME} <{sender_email}>"
+    msg["To"] = to
+    msg["Subject"] = subject
+    if reply_to:
+        msg["Reply-To"] = reply_to
+    msg.set_content(text)
+    msg.add_alternative(html, subtype="html")
+    for fname, data, mime in attachments or []:
+        maintype, subtype = mime.split("/")
+        msg.add_attachment(data, maintype=maintype, subtype=subtype, filename=fname)
+
+    ctx = ssl.create_default_context()
+    last_err: Exception | None = None
+    for attempt in range(max(1, s.SMTP_ATTEMPTS)):
+        try:
+            with smtplib.SMTP(s.SMTP_HOST, s.SMTP_PORT, timeout=s.SMTP_TIMEOUT) as srv:
+                srv.starttls(context=ctx)
+                srv.login(s.SMTP_USER, s.SMTP_PASSWORD)
+                srv.send_message(msg)
+            log.info("email sent to %s", to)
+            return True, None
+        except Exception as exc:
+            last_err = exc
+            log.warning("email attempt %s failed: %s", attempt + 1, exc)
+    err_str = str(last_err)[:500] if last_err else "Unknown SMTP failure"
+    log.error("email FAILED to %s: %s", to, err_str)
+    return False, err_str
+
+
+def send_email(
+    to: str,
+    subject: str,
+    html: str,
+    text: str,
+    s: Settings,
+    reply_to: str | None = None,
+    attachments: list[tuple[str, bytes, str]] | None = None,
+) -> bool:
+    """Send an email via SMTP with test-mode redirection and retries."""
+    ok, err = _send_with_error(to, subject, html, text, s, reply_to=reply_to, attachments=attachments)
+    _last_send_error.set(err)
+    return ok
+
+
+def send_and_log(
+    db: Session,
+    booking_id: int | None,
+    kind: str,
+    to: str,
+    subject: str,
+    html: str,
+    text: str,
+    s: Settings,
+    reply_to: str | None = None,
+    attachments: list[tuple[str, bytes, str]] | None = None,
+) -> bool:
+    """Send email and persist an EmailLog entry without throwing on SMTP failures."""
+    _last_send_error.set(None)
+    ok = send_email(to, subject, html, text, s, reply_to=reply_to, attachments=attachments)
+    err = None if ok else (_last_send_error.get() or "Email delivery failed")
+    db.add(
+        EmailLog(
+            booking_id=booking_id,
+            to_email=to,
+            subject=subject[:255],
+            kind=kind,
+            status="sent" if ok else "failed",
+            error=err,
+        )
+    )
+    db.commit()
+    return ok
+
+
+def _render(template_base: str, context: dict) -> tuple[str, str]:
+    html = _env.get_template(f"{template_base}.html").render(**context)
+    text = _env.get_template(f"{template_base}.txt").render(**context)
+    return html, text
+
+
+def _dates_label(booking: Booking) -> str:
+    return f"{booking.check_in.strftime('%d %b %Y')} → {booking.check_out.strftime('%d %b %Y')}"
+
+
+def _owner_action_urls(booking: Booking, s: Settings) -> tuple[str, str]:
+    token = make_token(booking.id, "decide", s)
+    base = s.SITE_URL.rstrip("/")
+    return f"{base}/decision/{token}?a=approve", f"{base}/decision/{token}?a=reject"
+
+
+def _cancel_url(booking: Booking, s: Settings) -> str:
+    token = make_token(booking.id, "cancel", s)
+    return f"{s.SITE_URL.rstrip('/')}/cancel/{token}"
+
+
+def _base_context(booking: Booking, s: Settings, heading: str) -> dict:
+    return {
+        "booking": booking,
+        "heading": heading,
+        "dates_label": _dates_label(booking),
+        "site_url": s.SITE_URL.rstrip("/"),
+        "expiry_hours": s.PENDING_EXPIRY_HOURS,
+        "checkin_time": s.CHECKIN_TIME,
+        "checkout_time": s.CHECKOUT_TIME,
+        "property_address": s.PROPERTY_ADDRESS,
+        "property_map_url": s.PROPERTY_MAP_URL,
+        "caretaker_phone": s.CARETAKER_PHONE,
+    }
+
+
+def notify_new_booking(db: Session, booking_id: int, s: Settings) -> None:
+    """Send E1 (owner approval request) and E2 (guest acknowledgement)."""
+    booking = db.get(Booking, booking_id)
+    if not booking:
+        return
+    dates = _dates_label(booking)
+    approve_url, reject_url = _owner_action_urls(booking, s)
+
+    e1_ctx = {
+        **_base_context(booking, s, "New booking request"),
+        "approve_url": approve_url,
+        "reject_url": reject_url,
+        "is_reminder": False,
+    }
+    e1_html, e1_text = _render("e1_owner_new", e1_ctx)
+    send_and_log(
+        db,
+        booking.id,
+        "E1_owner_new",
+        s.OWNER_EMAIL,
+        f"New booking request: {booking.name}, {dates} ({booking.nights} night(s))",
+        e1_html,
+        e1_text,
+        s,
+        reply_to=booking.email,
+    )
+
+    e2_ctx = {
+        **_base_context(booking, s, "We received your request"),
+        "cancel_url": _cancel_url(booking, s),
+    }
+    e2_html, e2_text = _render("e2_guest_received", e2_ctx)
+    send_and_log(
+        db,
+        booking.id,
+        "E2_guest_received",
+        booking.email,
+        f"We got your request for 74, Vrindavan ({booking.ref})",
+        e2_html,
+        e2_text,
+        s,
+        reply_to=s.OWNER_EMAIL,
+    )
+
+
+def notify_decision(db: Session, booking_id: int, s: Settings) -> None:
+    """Send E3 (confirmed + .ics) or E4 (rejected with reason) to guest."""
+    booking = db.get(Booking, booking_id)
+    if not booking:
+        return
+    dates = _dates_label(booking)
+    if booking.status == "approved":
+        ctx = {
+            **_base_context(booking, s, "Your booking is confirmed"),
+            "cancel_url": _cancel_url(booking, s),
+        }
+        html, text = _render("e3_guest_confirmed", ctx)
+        ics = build_ics(booking, s)
+        send_and_log(
+            db,
+            booking.id,
+            "E3_guest_confirmed",
+            booking.email,
+            f"✅ Your booking is confirmed: {dates}",
+            html,
+            text,
+            s,
+            reply_to=s.OWNER_EMAIL,
+            attachments=[(f"{booking.ref or 'vrindavan'}.ics", ics, "text/calendar")],
+        )
+    elif booking.status == "rejected":
+        ctx = _base_context(booking, s, "Booking update")
+        html, text = _render("e4_guest_rejected", ctx)
+        send_and_log(
+            db,
+            booking.id,
+            "E4_guest_rejected",
+            booking.email,
+            "Your booking could not be confirmed",
+            html,
+            text,
+            s,
+            reply_to=s.OWNER_EMAIL,
+        )
+
+
+def notify_reminder(db: Session, booking_id: int, s: Settings) -> None:
+    """Send E5 reminder to owner for unanswered pending booking."""
+    booking = db.get(Booking, booking_id)
+    if not booking:
+        return
+    approve_url, reject_url = _owner_action_urls(booking, s)
+    ctx = {
+        **_base_context(booking, s, "Reminder: pending booking request"),
+        "approve_url": approve_url,
+        "reject_url": reject_url,
+        "is_reminder": True,
+    }
+    html, text = _render("e1_owner_new", ctx)
+    send_and_log(
+        db,
+        booking.id,
+        "E5_owner_reminder",
+        s.OWNER_EMAIL,
+        f"Reminder: pending request from {booking.name}",
+        html,
+        text,
+        s,
+        reply_to=booking.email,
+    )
+
+
+def notify_expired(db: Session, booking_id: int, s: Settings) -> None:
+    """Send E6 expiry notice to both guest and owner."""
+    booking = db.get(Booking, booking_id)
+    if not booking:
+        return
+    ctx = _base_context(booking, s, "Booking request expired")
+    html, text = _render("e6_expired", ctx)
+    send_and_log(db, booking.id, "E6_expired_guest", booking.email, "Request expired", html, text, s, reply_to=s.OWNER_EMAIL)
+    send_and_log(db, booking.id, "E6_expired_owner", s.OWNER_EMAIL, "Request expired", html, text, s, reply_to=booking.email)
+
+
+def notify_cancelled(db: Session, booking_id: int, cancelled_by: str, s: Settings) -> None:
+    """Send E7 cancellation notice to both guest and owner."""
+    booking = db.get(Booking, booking_id)
+    if not booking:
+        return
+    ctx = {
+        **_base_context(booking, s, "Booking cancelled"),
+        "cancelled_by": cancelled_by,
+        "cancellation_reason": booking.reject_reason if cancelled_by == "owner" else None,
+    }
+    html, text = _render("e7_cancelled", ctx)
+    send_and_log(db, booking.id, "E7_cancelled_guest", booking.email, "Booking cancelled", html, text, s, reply_to=s.OWNER_EMAIL)
+    send_and_log(db, booking.id, "E7_cancelled_owner", s.OWNER_EMAIL, "Booking cancelled", html, text, s, reply_to=booking.email)
