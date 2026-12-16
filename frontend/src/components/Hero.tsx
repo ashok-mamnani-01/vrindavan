@@ -27,15 +27,7 @@ export default function Hero() {
       id="top"
       className="relative flex min-h-[94vh] items-center justify-center overflow-hidden bg-[#1A0D2B] text-ivory"
     >
-      <img
-        src="/media/hero-exterior.jpg"
-        alt="74, Vrindavan farm house exterior framed by magenta bougainvillea and warm lanterns at dusk"
-        width={1920}
-        height={1080}
-        fetchPriority="high"
-        className="absolute inset-0 h-full w-full object-cover object-center opacity-65"
-      />
-      {showVideo && (
+      {showVideo ? (
         <video
           autoPlay
           muted
@@ -44,10 +36,19 @@ export default function Hero() {
           preload="metadata"
           poster="/media/hero-exterior.jpg"
           aria-hidden="true"
-          className="absolute inset-0 h-full w-full object-cover object-center opacity-70"
+          className="absolute inset-0 h-full w-full object-cover object-center opacity-75"
         >
           <source src="/media/hero-loop.webm" type="video/webm" />
         </video>
+      ) : (
+        <img
+          src="/media/hero-exterior.jpg"
+          alt="74, Vrindavan farm house exterior framed by magenta bougainvillea and warm lanterns at dusk"
+          width={1920}
+          height={1080}
+          fetchPriority="high"
+          className="absolute inset-0 h-full w-full object-cover object-center opacity-70"
+        />
       )}
       <div
         aria-hidden="true"
@@ -141,7 +142,7 @@ export default function Hero() {
                 poster="/media/hero-exterior.jpg"
                 className="aspect-video w-full object-cover"
               >
-                <source src="/media/hero-loop.webm" type="video/webm" />
+                <source src="/media/stay-tour.webm" type="video/webm" />
               </video>
             </div>
             <p className="mt-4 text-sm text-ivory/80">
