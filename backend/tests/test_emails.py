@@ -78,6 +78,8 @@ def test_e1_and_e2_on_new_booking_escape_html_and_log(env):
     assert len(CaptureSMTP.sent) == 2
     assert len(logs) == 2
     assert all(log.status == "sent" for log in logs)
+    assert all("ashok.mamnani01@gmail.com (test → " in log.to_email for log in logs)
+    assert all(log.subject.startswith("[TEST → ") for log in logs)
 
     owner_msg, guest_msg = CaptureSMTP.sent
     assert owner_msg["To"] == "ashok.mamnani01@gmail.com"

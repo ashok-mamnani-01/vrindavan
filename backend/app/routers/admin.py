@@ -16,7 +16,14 @@ from app.models import AppSetting, BookedNight, Booking, EmailLog
 from app.schemas import AdminBlockRequest, AdminLogin, AdminSettingsResponse, AdminSettingsUpdate
 from app.services.availability import Err
 from app.services.booking import AlreadyDecided, Conflict, block_dates, cancel_booking, decide, unblock_dates
-from app.services.email import OWNER_EMAIL_SETTING_KEY, get_owner_email, notify_cancelled, notify_decision
+from app.services.email import (
+    EMAIL_MODE_SETTING_KEY,
+    OWNER_EMAIL_SETTING_KEY,
+    get_email_mode,
+    get_owner_email,
+    notify_cancelled,
+    notify_decision,
+)
 from app.services.tokens import make_admin_token, verify_admin_token
 
 router = APIRouter(prefix="/api", tags=["admin"])
@@ -214,6 +221,14 @@ def list_email_logs(db: Session = Depends(get_db)):
     ]
 
 
+def _upsert_setting(db: Session, key: str, value: str) -> None:
+    row = db.get(AppSetting, key)
+    if row:
+        row.value = value
+    else:
+        db.add(AppSetting(key=key, value=value))
+
+
 @router.get("/admin/settings", response_model=AdminSettingsResponse, dependencies=[Depends(require_admin)])
 def get_admin_settings(
     db: Session = Depends(get_db),
@@ -221,7 +236,7 @@ def get_admin_settings(
 ) -> AdminSettingsResponse:
     return AdminSettingsResponse(
         ownerEmail=get_owner_email(db, s),
-        emailMode=s.EMAIL_MODE,
+        emailMode=get_email_mode(db, s),
         testRecipient=s.TEST_RECIPIENT,
     )
 
@@ -233,15 +248,13 @@ def update_admin_settings(
     s: Settings = Depends(get_app_settings),
 ) -> AdminSettingsResponse:
     clean_email = str(payload.ownerEmail).strip()
-    row = db.get(AppSetting, OWNER_EMAIL_SETTING_KEY)
-    if row:
-        row.value = clean_email
-    else:
-        db.add(AppSetting(key=OWNER_EMAIL_SETTING_KEY, value=clean_email))
+    _upsert_setting(db, OWNER_EMAIL_SETTING_KEY, clean_email)
+    if payload.emailMode is not None:
+        _upsert_setting(db, EMAIL_MODE_SETTING_KEY, payload.emailMode)
     db.commit()
     return AdminSettingsResponse(
         ownerEmail=clean_email,
-        emailMode=s.EMAIL_MODE,
+        emailMode=get_email_mode(db, s),
         testRecipient=s.TEST_RECIPIENT,
     )
 

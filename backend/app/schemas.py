@@ -89,3 +89,4 @@ class AdminSettingsResponse(BaseModel):
 
 class AdminSettingsUpdate(BaseModel):
     ownerEmail: EmailStr
+    emailMode: Literal["live", "test"] | None = None

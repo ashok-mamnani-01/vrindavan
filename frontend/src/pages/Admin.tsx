@@ -34,6 +34,7 @@ export default function Admin() {
 
   const [adminSettings, setAdminSettings] = useState<AdminSettings | null>(null);
   const [ownerEmailInput, setOwnerEmailInput] = useState("");
+  const [emailModeInput, setEmailModeInput] = useState<"live" | "test">("live");
   const [settingsSaved, setSettingsSaved] = useState<string | null>(null);
   const [savingSettings, setSavingSettings] = useState(false);
 
@@ -52,6 +53,7 @@ export default function Admin() {
     setStats(st);
     setAdminSettings(cfg);
     setOwnerEmailInput(cfg.ownerEmail);
+    setEmailModeInput(cfg.emailMode === "test" ? "test" : "live");
   }
 
   useEffect(() => {
@@ -157,12 +159,17 @@ export default function Admin() {
     setSettingsSaved(null);
     setSavingSettings(true);
     try {
-      const updated = await api.adminUpdateSettings(ownerEmailInput.trim());
+      const updated = await api.adminUpdateSettings(ownerEmailInput.trim(), emailModeInput);
       setAdminSettings(updated);
       setOwnerEmailInput(updated.ownerEmail);
-      setSettingsSaved("Owner email updated. All future approval requests will go to this address.");
+      setEmailModeInput(updated.emailMode === "test" ? "test" : "live");
+      setSettingsSaved(
+        updated.emailMode === "live"
+          ? "Settings saved. Emails are sent directly to guests and the owner address."
+          : `Settings saved in test mode. All outgoing emails redirect to ${updated.testRecipient}.`,
+      );
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Could not save owner email.");
+      setActionError(err instanceof Error ? err.message : "Could not save settings.");
     } finally {
       setSavingSettings(false);
     }
@@ -590,18 +597,29 @@ export default function Admin() {
               />
             </div>
 
-            {adminSettings && (
+            <div>
+              <label htmlFor="email-mode-select" className="block text-xs font-semibold text-aubergine">
+                Email delivery mode
+              </label>
+              <select
+                id="email-mode-select"
+                value={emailModeInput}
+                onChange={(e) => {
+                  setEmailModeInput(e.target.value === "test" ? "test" : "live");
+                  setSettingsSaved(null);
+                }}
+                className="mt-1 min-h-[44px] w-full rounded-xl border border-aubergine/20 bg-white px-3.5 py-2 text-sm"
+              >
+                <option value="live">Live — Send directly to guest &amp; owner email</option>
+                <option value="test">Test — Redirect all emails to {adminSettings?.testRecipient ?? "test recipient"}</option>
+              </select>
+            </div>
+
+            {emailModeInput === "test" && adminSettings && (
               <div className="rounded-xl border border-saffron/30 bg-blush/35 px-4 py-3 text-xs text-ink/80">
-                <div>
-                  <strong>Email mode:</strong> <span className="font-mono">{adminSettings.emailMode}</span>
-                </div>
-                {adminSettings.emailMode === "test" && (
-                  <div className="mt-1">
-                    In test mode, all outgoing emails are redirected to{" "}
-                    <span className="font-mono">{adminSettings.testRecipient}</span> with a{" "}
-                    <code>[TEST → ownerEmail]</code> subject prefix.
-                  </div>
-                )}
+                In <strong>test</strong> mode, guests will not receive emails directly — every email is redirected to{" "}
+                <span className="font-mono">{adminSettings.testRecipient}</span> with a{" "}
+                <code>[TEST → recipient]</code> subject prefix.
               </div>
             )}
 
@@ -616,7 +634,7 @@ export default function Admin() {
               disabled={savingSettings}
               className="min-h-[44px] rounded-full bg-aubergine px-6 py-2 text-sm font-semibold text-ivory hover:bg-aubergine/90 disabled:opacity-60"
             >
-              {savingSettings ? "Saving…" : "Save owner email"}
+              {savingSettings ? "Saving…" : "Save settings"}
             </button>
           </form>
         )}

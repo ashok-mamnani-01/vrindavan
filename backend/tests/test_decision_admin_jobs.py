@@ -178,17 +178,21 @@ def test_admin_auth_bookings_blocks_and_email_logs(env):
 
     upd = client.post(
         "/api/admin/settings",
-        json={"ownerEmail": "newowner@vrindavan.in"},
+        json={"ownerEmail": "newowner@vrindavan.in", "emailMode": "live"},
         headers=admin_hdr,
     )
     assert upd.status_code == 200
     assert upd.json()["ownerEmail"] == "newowner@vrindavan.in"
-    assert client.get("/api/admin/settings").json()["ownerEmail"] == "newowner@vrindavan.in"
+    assert upd.json()["emailMode"] == "live"
+    fetched = client.get("/api/admin/settings").json()
+    assert fetched["ownerEmail"] == "newowner@vrindavan.in"
+    assert fetched["emailMode"] == "live"
 
-    # Subsequent booking notifies the updated owner email
+    # Subsequent booking notifies the updated owner email in live mode
     sent_before = len(env[3])
     _create_booking_api(client, days_ahead=18, nights=1, email="guest2@example.com")
     assert any(to == "newowner@vrindavan.in" for to, _ in env[3][sent_before:])
+    assert any(to == "guest2@example.com" for to, _ in env[3][sent_before:])
 
 
 def test_jobs_reminder_and_expiry_and_cron_endpoint(env):

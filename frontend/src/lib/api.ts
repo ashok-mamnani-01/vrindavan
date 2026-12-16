@@ -179,9 +179,9 @@ export const api = {
     }),
   adminEmailLogs: () => request<EmailLogEntry[]>("/api/admin/email-logs"),
   adminSettings: () => request<AdminSettings>("/api/admin/settings"),
-  adminUpdateSettings: (ownerEmail: string) =>
+  adminUpdateSettings: (ownerEmail: string, emailMode?: "live" | "test") =>
     request<AdminSettings>("/api/admin/settings", {
       method: "POST",
-      body: JSON.stringify({ ownerEmail }),
+      body: JSON.stringify({ ownerEmail, ...(emailMode ? { emailMode } : {}) }),
     }),
 };

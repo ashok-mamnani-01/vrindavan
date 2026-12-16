@@ -17,14 +17,34 @@ from app.models import AppSetting, Booking, EmailLog
 from app.services.tokens import make_token
 
 OWNER_EMAIL_SETTING_KEY = "owner_email"
+EMAIL_MODE_SETTING_KEY = "email_mode"
+
+
+def _get_setting(db: Session, key: str, default: str) -> str:
+    row = db.get(AppSetting, key)
+    if row and row.value.strip():
+        return row.value.strip()
+    return default
 
 
 def get_owner_email(db: Session, s: Settings) -> str:
     """Return the DB-configured owner email if present, otherwise env default."""
-    row = db.get(AppSetting, OWNER_EMAIL_SETTING_KEY)
-    if row and row.value.strip():
-        return row.value.strip()
-    return s.OWNER_EMAIL
+    return _get_setting(db, OWNER_EMAIL_SETTING_KEY, s.OWNER_EMAIL)
+
+
+def get_email_mode(db: Session, s: Settings) -> str:
+    """Return the DB-configured email mode ('live' or 'test') if present, otherwise env default."""
+    mode = _get_setting(db, EMAIL_MODE_SETTING_KEY, s.EMAIL_MODE).lower()
+    return mode if mode in {"live", "test"} else s.EMAIL_MODE
+
+
+def resolve_delivery_target(to: str, subject: str, s: Settings) -> tuple[str, str, str]:
+    """Return (smtp_to, actual_subject, log_to_email) honoring test-mode redirection."""
+    if s.EMAIL_MODE == "test":
+        actual_subject = f"[TEST → {to}] {subject}"
+        logged_to = f"{s.TEST_RECIPIENT} (test → {to})"[:254]
+        return s.TEST_RECIPIENT, actual_subject, logged_to
+    return to, subject, to[:254]
 
 log = logging.getLogger("email")
 _last_send_error: ContextVar[str | None] = ContextVar("_last_send_error", default=None)
@@ -77,10 +97,7 @@ def _send_with_error(
     reply_to: str | None = None,
     attachments: list[tuple[str, bytes, str]] | None = None,
 ) -> tuple[bool, str | None]:
-    real_to = to
-    if s.EMAIL_MODE == "test":
-        to = s.TEST_RECIPIENT
-        subject = f"[TEST → {real_to}] {subject}"
+    to, subject, _ = resolve_delivery_target(to, subject, s)
 
     msg = EmailMessage()
     sender_email = s.FROM_EMAIL or s.SMTP_USER
@@ -141,14 +158,17 @@ def send_and_log(
     attachments: list[tuple[str, bytes, str]] | None = None,
 ) -> bool:
     """Send email and persist an EmailLog entry without throwing on SMTP failures."""
+    effective_mode = get_email_mode(db, s)
+    effective_settings = s if effective_mode == s.EMAIL_MODE else s.model_copy(update={"EMAIL_MODE": effective_mode})
+    _, actual_subject, logged_to = resolve_delivery_target(to, subject, effective_settings)
     _last_send_error.set(None)
-    ok = send_email(to, subject, html, text, s, reply_to=reply_to, attachments=attachments)
+    ok = send_email(to, subject, html, text, effective_settings, reply_to=reply_to, attachments=attachments)
     err = None if ok else (_last_send_error.get() or "Email delivery failed")
     db.add(
         EmailLog(
             booking_id=booking_id,
-            to_email=to,
-            subject=subject[:255],
+            to_email=logged_to,
+            subject=actual_subject[:255],
             kind=kind,
             status="sent" if ok else "failed",
             error=err,
