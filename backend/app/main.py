@@ -1,5 +1,6 @@
 """FastAPI application factory, health check, security headers, and static SPA serving."""
 from contextlib import asynccontextmanager
+import os
 from pathlib import Path
 
 from fastapi import FastAPI, Request, Response
@@ -15,9 +16,12 @@ from sqlalchemy.orm import sessionmaker
 import app.models  # noqa: F401  Ensure all models register with Base.metadata
 
 
-def create_app(settings: Settings | None = None, start_scheduler: bool = True) -> FastAPI:
+def create_app(settings: Settings | None = None, start_scheduler: bool | None = None) -> FastAPI:
     """Create and configure the FastAPI app instance."""
     cfg = settings or get_settings()
+    if start_scheduler is None:
+        # Vercel functions are short-lived; scheduled work is run by Vercel Cron.
+        start_scheduler = not bool(os.getenv("VERCEL"))
     engine = make_engine(cfg.DATABASE_URL)
     session_factory = sessionmaker(engine, expire_on_commit=False)
 
