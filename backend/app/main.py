@@ -1,5 +1,6 @@
 """FastAPI application factory, health check, security headers, and static SPA serving."""
 from contextlib import asynccontextmanager
+import logging
 import os
 from pathlib import Path
 
@@ -27,7 +28,11 @@ def create_app(settings: Settings | None = None, start_scheduler: bool | None = 
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
-        Base.metadata.create_all(engine)
+        try:
+            Base.metadata.create_all(engine)
+        except Exception:
+            logging.getLogger("app").exception("Database initialization failed on startup")
+            raise
         application.state.settings = cfg
         application.state.engine = engine
         application.state.session_factory = session_factory

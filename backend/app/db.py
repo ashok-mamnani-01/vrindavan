@@ -1,8 +1,14 @@
 """Database engine and session factory helpers."""
+import logging
+import os
+import tempfile
 from pathlib import Path
+
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
+
+log = logging.getLogger("db")
 
 
 class Base(DeclarativeBase):
@@ -18,17 +24,27 @@ def normalize_db_url(url: str) -> str:
     return url
 
 
-def _ensure_sqlite_dir(url: str) -> None:
-    if url.startswith("sqlite:///") and not url.startswith("sqlite:///:memory:"):
-        raw_path = url.removeprefix("sqlite:///").split("?")[0]
-        if raw_path and raw_path != ":memory:":
-            Path(raw_path).parent.mkdir(parents=True, exist_ok=True)
+def _resolve_sqlite_url(url: str) -> str:
+    if not url.startswith("sqlite:///") or url.startswith("sqlite:///:memory:"):
+        return url
+    raw_path = url.removeprefix("sqlite:///").split("?")[0]
+    if not raw_path or raw_path == ":memory:":
+        return url
+    parent = Path(raw_path).parent
+    try:
+        parent.mkdir(parents=True, exist_ok=True)
+        if not os.access(parent, os.W_OK):
+            raise PermissionError(f"{parent} is not writable")
+        return url
+    except OSError as exc:
+        fallback = Path(tempfile.gettempdir()) / "vrindavan_app.db"
+        log.warning("SQLite path %s not writable (%s); falling back to %s", parent, exc, fallback)
+        return f"sqlite:///{fallback.as_posix()}"
 
 
 def make_engine(url: str) -> Engine:
     """Create a SQLAlchemy engine with SQLite concurrency defaults when needed."""
-    normalized = normalize_db_url(url)
-    _ensure_sqlite_dir(normalized)
+    normalized = _resolve_sqlite_url(normalize_db_url(url))
     connect_args = {"timeout": 30, "check_same_thread": False} if normalized.startswith("sqlite") else {}
     return create_engine(normalized, connect_args=connect_args, pool_pre_ping=True)
 

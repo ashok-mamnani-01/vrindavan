@@ -117,10 +117,12 @@ def test_guest_cancel_flow(env):
 
 def test_admin_auth_bookings_blocks_and_email_logs(env):
     client, app, s, _ = env
+    admin_hdr = {"X-Requested-With": "admin"}
     assert client.get("/api/admin/bookings").status_code == 401
-    assert client.post("/api/admin/login", json={"password": "wrong"}).status_code == 401
+    assert client.post("/api/admin/login", json={"password": s.ADMIN_PASSWORD}).status_code == 403
+    assert client.post("/api/admin/login", json={"password": "wrong"}, headers=admin_hdr).status_code == 401
 
-    login = client.post("/api/admin/login", json={"password": s.ADMIN_PASSWORD})
+    login = client.post("/api/admin/login", json={"password": s.ADMIN_PASSWORD}, headers=admin_hdr)
     assert login.status_code == 200
 
     ci, co, _ = _create_booking_api(client, days_ahead=6, nights=1)
@@ -130,9 +132,14 @@ def test_admin_auth_bookings_blocks_and_email_logs(env):
     assert len(bookings) == 1
     bid = bookings[0]["id"]
 
-    # Approve via admin, then cancel via admin
-    assert client.post(f"/api/admin/bookings/{bid}/decision", json={"action": "approve"}).status_code == 200
-    assert client.post(f"/api/admin/bookings/{bid}/decision", json={"action": "cancel"}).status_code == 200
+    # Approve via admin, then cancel via admin (reason required)
+    assert client.post(f"/api/admin/bookings/{bid}/decision", json={"action": "approve"}, headers=admin_hdr).status_code == 200
+    assert client.post(f"/api/admin/bookings/{bid}/decision", json={"action": "cancel"}, headers=admin_hdr).status_code == 422
+    assert client.post(
+        f"/api/admin/bookings/{bid}/decision",
+        json={"action": "cancel", "reason": "Family emergency"},
+        headers=admin_hdr,
+    ).status_code == 200
 
     # Block and unblock dates
     block_start = today_ist() + timedelta(days=12)
@@ -140,6 +147,7 @@ def test_admin_auth_bookings_blocks_and_email_logs(env):
     assert client.post(
         "/api/admin/blocks",
         json={"start": block_start.isoformat(), "end": block_end.isoformat(), "reason": "Family Diwali"},
+        headers=admin_hdr,
     ).status_code == 201
     blocks = client.get("/api/admin/blocks").json()
     assert len(blocks) == 2
@@ -148,10 +156,12 @@ def test_admin_auth_bookings_blocks_and_email_logs(env):
     assert client.post(
         "/api/admin/blocks",
         json={"start": block_start.isoformat(), "end": block_end.isoformat(), "reason": "Duplicate"},
+        headers=admin_hdr,
     ).status_code == 409
 
     assert client.delete(
-        f"/api/admin/blocks?start={block_start.isoformat()}&end={block_end.isoformat()}"
+        f"/api/admin/blocks?start={block_start.isoformat()}&end={block_end.isoformat()}",
+        headers=admin_hdr,
     ).status_code == 200
     assert client.get("/api/admin/blocks").json() == []
 

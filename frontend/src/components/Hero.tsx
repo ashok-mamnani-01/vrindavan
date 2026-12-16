@@ -1,13 +1,26 @@
 import { lazy, Suspense, useState } from "react";
 import { ChevronDown, Play, X } from "lucide-react";
+import { useReducedMotion } from "motion/react";
 import Magnet from "./reactbits/Magnet";
 import SplitText from "./reactbits/SplitText";
 import RoyalDivider from "./RoyalDivider";
 
 const Aurora = lazy(() => import("./reactbits/Aurora"));
 
+function shouldPlayHeroVideo(): boolean {
+  if (typeof navigator === "undefined") return true;
+  const conn = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } })
+    .connection;
+  if (!conn) return true;
+  if (conn.saveData) return false;
+  return conn.effectiveType !== "slow-2g" && conn.effectiveType !== "2g";
+}
+
 export default function Hero() {
   const [tourOpen, setTourOpen] = useState(false);
+  const reducedMotion = useReducedMotion();
+  const [allowVideo] = useState(() => shouldPlayHeroVideo());
+  const showVideo = allowVideo && !reducedMotion;
 
   return (
     <section
@@ -22,6 +35,20 @@ export default function Hero() {
         fetchPriority="high"
         className="absolute inset-0 h-full w-full object-cover object-center opacity-65"
       />
+      {showVideo && (
+        <video
+          autoPlay
+          muted
+          loop
+          playsInline
+          preload="metadata"
+          poster="/media/hero-exterior.jpg"
+          aria-hidden="true"
+          className="absolute inset-0 h-full w-full object-cover object-center opacity-70"
+        >
+          <source src="/media/hero-loop.webm" type="video/webm" />
+        </video>
+      )}
       <div
         aria-hidden="true"
         className="absolute inset-0 bg-gradient-to-b from-[#1A0D2B]/90 via-aubergine/60 to-[#1A0D2B]/95"
@@ -103,20 +130,22 @@ export default function Hero() {
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <img
-                src="/media/hero-exterior.jpg"
-                alt="74 Vrindavan exterior at dusk"
-                className="h-56 w-full rounded-2xl border border-saffron/30 object-cover"
-              />
-              <img
-                src="/media/bonfire-evening.jpg"
-                alt="Evening bonfire courtyard at 74 Vrindavan"
-                className="h-56 w-full rounded-2xl border border-saffron/30 object-cover"
-              />
+            <div className="overflow-hidden rounded-2xl border border-saffron/35 bg-[#1A0D2B]">
+              <video
+                controls
+                autoPlay
+                loop
+                muted
+                playsInline
+                preload="metadata"
+                poster="/media/hero-exterior.jpg"
+                className="aspect-video w-full object-cover"
+              >
+                <source src="/media/hero-loop.webm" type="video/webm" />
+              </video>
             </div>
             <p className="mt-4 text-sm text-ivory/80">
-              Full walkthrough video coming soon from the family. Scroll down to explore the gallery or request dates.
+              A quick glimpse around 74, Vrindavan — twilight courtyard, veranda swing, suites, and evening bonfire.
             </p>
           </div>
         </div>
