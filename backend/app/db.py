@@ -43,9 +43,14 @@ def _resolve_sqlite_url(url: str) -> str:
 
 
 def make_engine(url: str) -> Engine:
-    """Create a SQLAlchemy engine with SQLite concurrency defaults when needed."""
+    """Create a SQLAlchemy engine with SQLite concurrency or Postgres timeout defaults."""
     normalized = _resolve_sqlite_url(normalize_db_url(url))
-    connect_args = {"timeout": 30, "check_same_thread": False} if normalized.startswith("sqlite") else {}
+    if normalized.startswith("sqlite"):
+        connect_args: dict = {"timeout": 30, "check_same_thread": False}
+    elif normalized.startswith("postgresql"):
+        connect_args = {"connect_timeout": 5}
+    else:
+        connect_args = {}
     return create_engine(normalized, connect_args=connect_args, pool_pre_ping=True)
 
 

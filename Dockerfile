@@ -8,7 +8,7 @@ RUN npm run build
 
 # ---------- 2) Runtime: FastAPI serves API + static ----------
 FROM python:3.12-slim AS app
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 TZ=Asia/Kolkata
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 TZ=Asia/Kolkata PORT=80
 WORKDIR /app
 
 RUN apt-get update && apt-get install -y --no-install-recommends tzdata curl \
@@ -20,11 +20,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/app ./app
 COPY --from=web /web/dist ./static
 
-RUN useradd -m appuser && mkdir -p /app/data && chown -R appuser /app
-USER appuser
+RUN mkdir -p /app/data
 
-EXPOSE 8080
+EXPOSE 80
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
-  CMD curl -fs http://localhost:8080/healthz || exit 1
+  CMD sh -c 'curl -fs http://localhost:${PORT:-80}/healthz || exit 1'
 
-CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8080} --proxy-headers --forwarded-allow-ips '*'"]
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-80} --proxy-headers --forwarded-allow-ips '*'"]
