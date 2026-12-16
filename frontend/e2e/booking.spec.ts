@@ -10,6 +10,10 @@ test("booking happy path, 3-night block message, and pending day disabled", asyn
     page.getByRole("heading", { name: /Advance Booking for 74, Vrindavan/i }),
   ).toBeVisible();
 
+  const heroVideo = page.locator("section#top video");
+  await expect(heroVideo).toBeVisible();
+  await expect(heroVideo.locator("source")).toHaveAttribute("src", "/media/hero-loop.webm");
+
   // Navigate to next month so we always have plenty of clean consecutive available days
   const nextMonthBtn = page.getByRole("button", { name: /Go to the Next Month/i });
   await nextMonthBtn.click();
