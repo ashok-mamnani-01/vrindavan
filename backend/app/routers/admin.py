@@ -214,7 +214,7 @@ def list_email_logs(db: Session = Depends(get_db)):
     ]
 
 
-@router.post("/cron/expire")
+@router.api_route("/cron/expire", methods=["GET", "POST"])
 def cron_expire(
     request: Request,
     authorization: str | None = Header(default=None),

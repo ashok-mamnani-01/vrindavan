@@ -85,7 +85,7 @@ def create_app(settings: Settings | None = None, start_scheduler: bool | None = 
     # Routers will be mounted here as later phases are implemented.
     _mount_routers(application)
 
-    if cfg.SERVE_STATIC:
+    if cfg.SERVE_STATIC and not os.getenv("VERCEL"):
         static_dir = _resolve_static_dir()
         if static_dir is not None:
             assets_dir = static_dir / "assets"

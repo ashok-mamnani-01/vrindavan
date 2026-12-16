@@ -1,4 +1,6 @@
 """Decision and guest-cancellation API routes (/api/decision/{token}, /api/cancel/{token})."""
+import os
+
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from itsdangerous import BadSignature, SignatureExpired
 from sqlalchemy.orm import Session
@@ -77,7 +79,10 @@ def post_decision(
     except AlreadyDecided as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
-    background_tasks.add_task(_bg_notify, request.app.state.session_factory, notify_decision, updated.id, s)
+    if os.getenv("VERCEL"):
+        _bg_notify(request.app.state.session_factory, notify_decision, updated.id, s)
+    else:
+        background_tasks.add_task(_bg_notify, request.app.state.session_factory, notify_decision, updated.id, s)
     return _to_decision_info(updated)
 
 
@@ -114,7 +119,10 @@ def post_cancel(
     except AlreadyDecided as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
-    background_tasks.add_task(_bg_notify, request.app.state.session_factory, notify_cancelled, updated.id, "guest", s)
+    if os.getenv("VERCEL"):
+        _bg_notify(request.app.state.session_factory, notify_cancelled, updated.id, "guest", s)
+    else:
+        background_tasks.add_task(_bg_notify, request.app.state.session_factory, notify_cancelled, updated.id, "guest", s)
     return CancelInfo(
         ref=updated.ref or f"VR-{updated.check_in.year}-{updated.id:04d}",
         name=updated.name,
