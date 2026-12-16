@@ -1,4 +1,5 @@
 """Public API routes: config, availability, and booking creation."""
+import os
 from datetime import date, timedelta
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
@@ -89,10 +90,13 @@ def post_booking(
     except Conflict as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
-    background_tasks.add_task(
-        _dispatch_new_booking_emails,
-        request.app.state.session_factory,
-        booking.id,
-        s,
-    )
+    if os.getenv("VERCEL"):
+        _dispatch_new_booking_emails(request.app.state.session_factory, booking.id, s)
+    else:
+        background_tasks.add_task(
+            _dispatch_new_booking_emails,
+            request.app.state.session_factory,
+            booking.id,
+            s,
+        )
     return BookingCreateResponse(ref=booking.ref or f"VR-{booking.check_in.year}-{booking.id:04d}", status=booking.status)

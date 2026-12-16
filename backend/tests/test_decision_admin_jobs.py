@@ -194,6 +194,7 @@ def test_jobs_reminder_and_expiry_and_cron_endpoint(env):
     summary2 = run_expiry_and_reminders(app.state.session_factory, s, now=now)
     assert summary2 == {"reminded": [], "expired": []}
 
-    # Cron endpoint checks CRON_SECRET
+    # Cron endpoint checks CRON_SECRET and supports both GET (Vercel Cron) and POST
     assert client.post("/api/cron/expire").status_code == 401
+    assert client.get("/api/cron/expire", headers={"Authorization": f"Bearer {s.CRON_SECRET}"}).status_code == 200
     assert client.post("/api/cron/expire", headers={"X-Cron-Secret": s.CRON_SECRET}).status_code == 200
