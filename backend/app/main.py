@@ -22,7 +22,7 @@ def create_app(settings: Settings | None = None, start_scheduler: bool | None = 
     cfg = settings or get_settings()
     if start_scheduler is None:
         # Vercel functions are short-lived; scheduled work is run by Vercel Cron.
-        start_scheduler = not bool(os.getenv("VERCEL"))
+        start_scheduler = os.getenv("VERCEL") != "1"
     engine = make_engine(cfg.DATABASE_URL)
     session_factory = sessionmaker(engine, expire_on_commit=False)
 
@@ -85,7 +85,7 @@ def create_app(settings: Settings | None = None, start_scheduler: bool | None = 
     # Routers will be mounted here as later phases are implemented.
     _mount_routers(application)
 
-    if cfg.SERVE_STATIC and not os.getenv("VERCEL"):
+    if cfg.SERVE_STATIC and os.getenv("VERCEL") != "1":
         static_dir = _resolve_static_dir()
         if static_dir is not None:
             assets_dir = static_dir / "assets"

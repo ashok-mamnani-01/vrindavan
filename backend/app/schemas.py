@@ -79,3 +79,13 @@ class AdminBlockRequest(BaseModel):
     start: date
     end: date
     reason: str = Field(default="Owner hold", max_length=200)
+
+
+class AdminSettingsResponse(BaseModel):
+    ownerEmail: str
+    emailMode: str
+    testRecipient: str
+
+
+class AdminSettingsUpdate(BaseModel):
+    ownerEmail: EmailStr

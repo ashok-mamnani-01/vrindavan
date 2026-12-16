@@ -56,3 +56,13 @@ class EmailLog(Base):
     status: Mapped[str] = mapped_column(String(12))  # sent | failed
     error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow_naive)
+
+
+class AppSetting(Base):
+    """Runtime settings persisted in the database (overrides env defaults)."""
+
+    __tablename__ = "app_setting"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[str] = mapped_column(String(500))
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=_utcnow_naive, onupdate=_utcnow_naive)

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { api, type AdminBlock, type AdminBooking, type AdminCalendarNight, type EmailLogEntry } from "../lib/api";
+import { api, type AdminBlock, type AdminBooking, type AdminCalendarNight, type AdminSettings, type EmailLogEntry } from "../lib/api";
 import { formatIsoLocal } from "../lib/dates";
 
-type Tab = "pending" | "upcoming" | "past" | "calendar" | "blocks" | "emails";
+type Tab = "pending" | "upcoming" | "past" | "calendar" | "blocks" | "emails" | "settings";
 type AdminStats = { pending: number; upcoming: number; nightsThisMonth: number; occupancyNext90Days: number };
 
 export default function Admin() {
@@ -32,18 +32,26 @@ export default function Admin() {
   const [blockEnd, setBlockEnd] = useState("");
   const [blockReason, setBlockReason] = useState("Family use");
 
+  const [adminSettings, setAdminSettings] = useState<AdminSettings | null>(null);
+  const [ownerEmailInput, setOwnerEmailInput] = useState("");
+  const [settingsSaved, setSettingsSaved] = useState<string | null>(null);
+  const [savingSettings, setSavingSettings] = useState(false);
+
   async function refreshAll() {
-    const [b, bl, em, st] = await Promise.all([
+    const [b, bl, em, st, cfg] = await Promise.all([
       api.adminBookings(undefined, bookingPage),
       api.adminBlocks(),
       api.adminEmailLogs(),
       api.adminStats(),
+      api.adminSettings(),
     ]);
     setBookings(b);
     setHasNextBookingPage(b.length === 25);
     setBlocks(bl);
     setLogs(em);
     setStats(st);
+    setAdminSettings(cfg);
+    setOwnerEmailInput(cfg.ownerEmail);
   }
 
   useEffect(() => {
@@ -140,6 +148,23 @@ export default function Admin() {
       await refreshAll();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Could not unblock date.");
+    }
+  }
+
+  async function handleSaveSettings(e: FormEvent) {
+    e.preventDefault();
+    setActionError(null);
+    setSettingsSaved(null);
+    setSavingSettings(true);
+    try {
+      const updated = await api.adminUpdateSettings(ownerEmailInput.trim());
+      setAdminSettings(updated);
+      setOwnerEmailInput(updated.ownerEmail);
+      setSettingsSaved("Owner email updated. All future approval requests will go to this address.");
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not save owner email.");
+    } finally {
+      setSavingSettings(false);
     }
   }
 
@@ -244,6 +269,7 @@ export default function Admin() {
               ["calendar", "Calendar"],
               ["blocks", `Blocked Dates (${blocks.length})`],
               ["emails", `Email Log (${logs.length})`],
+              ["settings", "Settings"],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -532,6 +558,67 @@ export default function Admin() {
               </tbody>
             </table>
           </div>
+        )}
+
+        {tab === "settings" && (
+          <form
+            onSubmit={handleSaveSettings}
+            className="royal-card mt-6 max-w-xl space-y-4 bg-ivory/95 p-6"
+          >
+            <div>
+              <h2 className="font-display text-xl font-semibold text-aubergine">Owner Notification Settings</h2>
+              <p className="mt-1 text-xs text-ink/70">
+                Choose the owner email address that receives new booking requests, reminders, and reply-to messages.
+              </p>
+            </div>
+
+            <div>
+              <label htmlFor="owner-email-input" className="block text-xs font-semibold text-aubergine">
+                Owner email address
+              </label>
+              <input
+                id="owner-email-input"
+                type="email"
+                required
+                value={ownerEmailInput}
+                onChange={(e) => {
+                  setOwnerEmailInput(e.target.value);
+                  setSettingsSaved(null);
+                }}
+                placeholder="owner@example.com"
+                className="mt-1 min-h-[44px] w-full rounded-xl border border-aubergine/20 bg-white px-3.5 py-2 text-sm"
+              />
+            </div>
+
+            {adminSettings && (
+              <div className="rounded-xl border border-saffron/30 bg-blush/35 px-4 py-3 text-xs text-ink/80">
+                <div>
+                  <strong>Email mode:</strong> <span className="font-mono">{adminSettings.emailMode}</span>
+                </div>
+                {adminSettings.emailMode === "test" && (
+                  <div className="mt-1">
+                    In test mode, all outgoing emails are redirected to{" "}
+                    <span className="font-mono">{adminSettings.testRecipient}</span> with a{" "}
+                    <code>[TEST → ownerEmail]</code> subject prefix.
+                  </div>
+                )}
+              </div>
+            )}
+
+            {settingsSaved && (
+              <div className="rounded-xl border border-saffron/45 bg-blush/50 px-4 py-2.5 text-xs font-medium text-aubergine">
+                {settingsSaved}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={savingSettings}
+              className="min-h-[44px] rounded-full bg-aubergine px-6 py-2 text-sm font-semibold text-ivory hover:bg-aubergine/90 disabled:opacity-60"
+            >
+              {savingSettings ? "Saving…" : "Save owner email"}
+            </button>
+          </form>
         )}
       </div>
 

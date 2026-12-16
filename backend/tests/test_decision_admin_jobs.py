@@ -168,6 +168,28 @@ def test_admin_auth_bookings_blocks_and_email_logs(env):
     # Email logs endpoint works
     assert client.get("/api/admin/email-logs").status_code == 200
 
+    # Admin settings: read default ownerEmail, validate, update, and verify persistence
+    settings_res = client.get("/api/admin/settings")
+    assert settings_res.status_code == 200
+    assert settings_res.json()["ownerEmail"] == s.OWNER_EMAIL
+
+    assert client.post("/api/admin/settings", json={"ownerEmail": "new@owner.com"}).status_code == 403
+    assert client.post("/api/admin/settings", json={"ownerEmail": "not-an-email"}, headers=admin_hdr).status_code == 422
+
+    upd = client.post(
+        "/api/admin/settings",
+        json={"ownerEmail": "newowner@vrindavan.in"},
+        headers=admin_hdr,
+    )
+    assert upd.status_code == 200
+    assert upd.json()["ownerEmail"] == "newowner@vrindavan.in"
+    assert client.get("/api/admin/settings").json()["ownerEmail"] == "newowner@vrindavan.in"
+
+    # Subsequent booking notifies the updated owner email
+    sent_before = len(env[3])
+    _create_booking_api(client, days_ahead=18, nights=1, email="guest2@example.com")
+    assert any(to == "newowner@vrindavan.in" for to, _ in env[3][sent_before:])
+
 
 def test_jobs_reminder_and_expiry_and_cron_endpoint(env):
     client, app, s, _ = env

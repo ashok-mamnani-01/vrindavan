@@ -12,11 +12,11 @@ from sqlalchemy.orm import Session
 from app.config import Settings
 from app.deps import get_app_settings, get_db, limiter
 from app.jobs import run_expiry_and_reminders
-from app.models import BookedNight, Booking, EmailLog
-from app.schemas import AdminBlockRequest, AdminLogin
+from app.models import AppSetting, BookedNight, Booking, EmailLog
+from app.schemas import AdminBlockRequest, AdminLogin, AdminSettingsResponse, AdminSettingsUpdate
 from app.services.availability import Err
 from app.services.booking import AlreadyDecided, Conflict, block_dates, cancel_booking, decide, unblock_dates
-from app.services.email import notify_cancelled, notify_decision
+from app.services.email import OWNER_EMAIL_SETTING_KEY, get_owner_email, notify_cancelled, notify_decision
 from app.services.tokens import make_admin_token, verify_admin_token
 
 router = APIRouter(prefix="/api", tags=["admin"])
@@ -212,6 +212,38 @@ def list_email_logs(db: Session = Depends(get_db)):
         }
         for r in rows
     ]
+
+
+@router.get("/admin/settings", response_model=AdminSettingsResponse, dependencies=[Depends(require_admin)])
+def get_admin_settings(
+    db: Session = Depends(get_db),
+    s: Settings = Depends(get_app_settings),
+) -> AdminSettingsResponse:
+    return AdminSettingsResponse(
+        ownerEmail=get_owner_email(db, s),
+        emailMode=s.EMAIL_MODE,
+        testRecipient=s.TEST_RECIPIENT,
+    )
+
+
+@router.post("/admin/settings", response_model=AdminSettingsResponse, dependencies=[Depends(require_admin_write)])
+def update_admin_settings(
+    payload: AdminSettingsUpdate,
+    db: Session = Depends(get_db),
+    s: Settings = Depends(get_app_settings),
+) -> AdminSettingsResponse:
+    clean_email = str(payload.ownerEmail).strip()
+    row = db.get(AppSetting, OWNER_EMAIL_SETTING_KEY)
+    if row:
+        row.value = clean_email
+    else:
+        db.add(AppSetting(key=OWNER_EMAIL_SETTING_KEY, value=clean_email))
+    db.commit()
+    return AdminSettingsResponse(
+        ownerEmail=clean_email,
+        emailMode=s.EMAIL_MODE,
+        testRecipient=s.TEST_RECIPIENT,
+    )
 
 
 @router.api_route("/cron/expire", methods=["GET", "POST"])

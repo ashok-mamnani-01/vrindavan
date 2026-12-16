@@ -90,6 +90,12 @@ export type EmailLogEntry = {
 
 export type AdminCalendarNight = { night: string; kind: string; reason?: string | null; name?: string | null; ref?: string | null };
 
+export type AdminSettings = {
+  ownerEmail: string;
+  emailMode: string;
+  testRecipient: string;
+};
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -172,4 +178,10 @@ export const api = {
       method: "DELETE",
     }),
   adminEmailLogs: () => request<EmailLogEntry[]>("/api/admin/email-logs"),
+  adminSettings: () => request<AdminSettings>("/api/admin/settings"),
+  adminUpdateSettings: (ownerEmail: string) =>
+    request<AdminSettings>("/api/admin/settings", {
+      method: "POST",
+      body: JSON.stringify({ ownerEmail }),
+    }),
 };

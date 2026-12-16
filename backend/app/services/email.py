@@ -13,8 +13,18 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.models import Booking, EmailLog
+from app.models import AppSetting, Booking, EmailLog
 from app.services.tokens import make_token
+
+OWNER_EMAIL_SETTING_KEY = "owner_email"
+
+
+def get_owner_email(db: Session, s: Settings) -> str:
+    """Return the DB-configured owner email if present, otherwise env default."""
+    row = db.get(AppSetting, OWNER_EMAIL_SETTING_KEY)
+    if row and row.value.strip():
+        return row.value.strip()
+    return s.OWNER_EMAIL
 
 log = logging.getLogger("email")
 _last_send_error: ContextVar[str | None] = ContextVar("_last_send_error", default=None)
@@ -189,6 +199,7 @@ def notify_new_booking(db: Session, booking_id: int, s: Settings) -> None:
     booking = db.get(Booking, booking_id)
     if not booking:
         return
+    owner_email = get_owner_email(db, s)
     dates = _dates_label(booking)
     approve_url, reject_url = _owner_action_urls(booking, s)
 
@@ -203,7 +214,7 @@ def notify_new_booking(db: Session, booking_id: int, s: Settings) -> None:
         db,
         booking.id,
         "E1_owner_new",
-        s.OWNER_EMAIL,
+        owner_email,
         f"New booking request: {booking.name}, {dates} ({booking.nights} night(s))",
         e1_html,
         e1_text,
@@ -225,7 +236,7 @@ def notify_new_booking(db: Session, booking_id: int, s: Settings) -> None:
         e2_html,
         e2_text,
         s,
-        reply_to=s.OWNER_EMAIL,
+        reply_to=owner_email,
     )
 
 
@@ -234,6 +245,7 @@ def notify_decision(db: Session, booking_id: int, s: Settings) -> None:
     booking = db.get(Booking, booking_id)
     if not booking:
         return
+    owner_email = get_owner_email(db, s)
     dates = _dates_label(booking)
     if booking.status == "approved":
         ctx = {
@@ -251,7 +263,7 @@ def notify_decision(db: Session, booking_id: int, s: Settings) -> None:
             html,
             text,
             s,
-            reply_to=s.OWNER_EMAIL,
+            reply_to=owner_email,
             attachments=[(f"{booking.ref or 'vrindavan'}.ics", ics, "text/calendar")],
         )
     elif booking.status == "rejected":
@@ -266,7 +278,7 @@ def notify_decision(db: Session, booking_id: int, s: Settings) -> None:
             html,
             text,
             s,
-            reply_to=s.OWNER_EMAIL,
+            reply_to=owner_email,
         )
 
 
@@ -275,6 +287,7 @@ def notify_reminder(db: Session, booking_id: int, s: Settings) -> None:
     booking = db.get(Booking, booking_id)
     if not booking:
         return
+    owner_email = get_owner_email(db, s)
     approve_url, reject_url = _owner_action_urls(booking, s)
     ctx = {
         **_base_context(booking, s, "Reminder: pending booking request"),
@@ -287,7 +300,7 @@ def notify_reminder(db: Session, booking_id: int, s: Settings) -> None:
         db,
         booking.id,
         "E5_owner_reminder",
-        s.OWNER_EMAIL,
+        owner_email,
         f"Reminder: pending request from {booking.name}",
         html,
         text,
@@ -301,10 +314,11 @@ def notify_expired(db: Session, booking_id: int, s: Settings) -> None:
     booking = db.get(Booking, booking_id)
     if not booking:
         return
+    owner_email = get_owner_email(db, s)
     ctx = _base_context(booking, s, "Booking request expired")
     html, text = _render("e6_expired", ctx)
-    send_and_log(db, booking.id, "E6_expired_guest", booking.email, "Request expired", html, text, s, reply_to=s.OWNER_EMAIL)
-    send_and_log(db, booking.id, "E6_expired_owner", s.OWNER_EMAIL, "Request expired", html, text, s, reply_to=booking.email)
+    send_and_log(db, booking.id, "E6_expired_guest", booking.email, "Request expired", html, text, s, reply_to=owner_email)
+    send_and_log(db, booking.id, "E6_expired_owner", owner_email, "Request expired", html, text, s, reply_to=booking.email)
 
 
 def notify_cancelled(db: Session, booking_id: int, cancelled_by: str, s: Settings) -> None:
@@ -312,11 +326,12 @@ def notify_cancelled(db: Session, booking_id: int, cancelled_by: str, s: Setting
     booking = db.get(Booking, booking_id)
     if not booking:
         return
+    owner_email = get_owner_email(db, s)
     ctx = {
         **_base_context(booking, s, "Booking cancelled"),
         "cancelled_by": cancelled_by,
         "cancellation_reason": booking.reject_reason if cancelled_by == "owner" else None,
     }
     html, text = _render("e7_cancelled", ctx)
-    send_and_log(db, booking.id, "E7_cancelled_guest", booking.email, "Booking cancelled", html, text, s, reply_to=s.OWNER_EMAIL)
-    send_and_log(db, booking.id, "E7_cancelled_owner", s.OWNER_EMAIL, "Booking cancelled", html, text, s, reply_to=booking.email)
+    send_and_log(db, booking.id, "E7_cancelled_guest", booking.email, "Booking cancelled", html, text, s, reply_to=owner_email)
+    send_and_log(db, booking.id, "E7_cancelled_owner", owner_email, "Booking cancelled", html, text, s, reply_to=booking.email)
