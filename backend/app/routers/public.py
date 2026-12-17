@@ -90,7 +90,7 @@ def post_booking(
     except Conflict as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
-    if os.getenv("VERCEL"):
+    if os.getenv("VERCEL") == "1" or os.getenv("VERCEL_ENV"):
         _dispatch_new_booking_emails(request.app.state.session_factory, booking.id, s)
     else:
         background_tasks.add_task(

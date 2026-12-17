@@ -1,5 +1,7 @@
-"""Email rendering, .ics calendar invites, SMTP delivery, and EmailLog persistence."""
+"""Email rendering, .ics calendar invites, SMTP/Brevo API delivery, and EmailLog persistence."""
+import base64
 import logging
+import os
 import smtplib
 import ssl
 from contextvars import ContextVar
@@ -8,6 +10,7 @@ from email.message import EmailMessage
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import httpx
 from icalendar import Calendar, Event
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from sqlalchemy.orm import Session
@@ -88,7 +91,11 @@ def build_ics(booking: Booking, s: Settings) -> bytes:
     return cal.to_ical()
 
 
-def _send_with_error(
+def _is_vercel_runtime() -> bool:
+    return os.getenv("VERCEL") == "1" or bool(os.getenv("VERCEL_ENV"))
+
+
+def _send_via_brevo_api(
     to: str,
     subject: str,
     html: str,
@@ -97,8 +104,52 @@ def _send_with_error(
     reply_to: str | None = None,
     attachments: list[tuple[str, bytes, str]] | None = None,
 ) -> tuple[bool, str | None]:
-    to, subject, _ = resolve_delivery_target(to, subject, s)
+    sender_email = s.FROM_EMAIL or s.SMTP_USER
+    payload: dict = {
+        "sender": {"name": s.FROM_NAME, "email": sender_email},
+        "to": [{"email": to}],
+        "subject": subject,
+        "htmlContent": html,
+        "textContent": text,
+    }
+    if reply_to:
+        payload["replyTo"] = {"email": reply_to}
+    if attachments:
+        payload["attachment"] = [
+            {"name": fname, "content": base64.b64encode(data).decode("ascii")}
+            for fname, data, _ in attachments
+        ]
+    try:
+        resp = httpx.post(
+            "https://api.brevo.com/v3/smtp/email",
+            headers={"api-key": s.BREVO_API_KEY, "Content-Type": "application/json"},
+            json=payload,
+            timeout=min(s.SMTP_TIMEOUT, 10),
+        )
+        if 200 <= resp.status_code < 300:
+            log.info("email sent via Brevo API to %s", to)
+            return True, None
+        err = f"Brevo API {resp.status_code}: {resp.text[:350]}"
+        log.warning("Brevo API failed for %s: %s", to, err)
+        return False, err
+    except Exception as exc:
+        err = f"Brevo API error: {exc}"[:400]
+        log.warning("Brevo API exception for %s: %s", to, err)
+        return False, err
 
+
+def _send_via_smtp(
+    to: str,
+    subject: str,
+    html: str,
+    text: str,
+    s: Settings,
+    reply_to: str | None = None,
+    attachments: list[tuple[str, bytes, str]] | None = None,
+    *,
+    attempts: int | None = None,
+    timeout: int | None = None,
+) -> tuple[bool, str | None]:
     msg = EmailMessage()
     sender_email = s.FROM_EMAIL or s.SMTP_USER
     msg["From"] = f"{s.FROM_NAME} <{sender_email}>"
@@ -114,20 +165,70 @@ def _send_with_error(
 
     ctx = ssl.create_default_context()
     last_err: Exception | None = None
-    for attempt in range(max(1, s.SMTP_ATTEMPTS)):
+    max_tries = attempts if attempts is not None else max(1, s.SMTP_ATTEMPTS)
+    smtp_timeout = timeout if timeout is not None else s.SMTP_TIMEOUT
+    for attempt in range(max_tries):
         try:
-            with smtplib.SMTP(s.SMTP_HOST, s.SMTP_PORT, timeout=s.SMTP_TIMEOUT) as srv:
+            with smtplib.SMTP(s.SMTP_HOST, s.SMTP_PORT, timeout=smtp_timeout) as srv:
                 srv.starttls(context=ctx)
                 srv.login(s.SMTP_USER, s.SMTP_PASSWORD)
                 srv.send_message(msg)
-            log.info("email sent to %s", to)
+            log.info("email sent via SMTP to %s", to)
             return True, None
         except Exception as exc:
             last_err = exc
             log.warning("email attempt %s failed: %s", attempt + 1, exc)
     err_str = str(last_err)[:500] if last_err else "Unknown SMTP failure"
-    log.error("email FAILED to %s: %s", to, err_str)
     return False, err_str
+
+
+def _send_with_error(
+    to: str,
+    subject: str,
+    html: str,
+    text: str,
+    s: Settings,
+    reply_to: str | None = None,
+    attachments: list[tuple[str, bytes, str]] | None = None,
+) -> tuple[bool, str | None]:
+    to, subject, _ = resolve_delivery_target(to, subject, s)
+    has_api = bool((s.BREVO_API_KEY or "").strip())
+    is_vercel = _is_vercel_runtime()
+
+    if is_vercel and has_api:
+        ok, api_err = _send_via_brevo_api(to, subject, html, text, s, reply_to=reply_to, attachments=attachments)
+        if ok:
+            return True, None
+        ok_smtp, smtp_err = _send_via_smtp(
+            to,
+            subject,
+            html,
+            text,
+            s,
+            reply_to=reply_to,
+            attachments=attachments,
+            attempts=1,
+            timeout=min(s.SMTP_TIMEOUT, 8),
+        )
+        if ok_smtp:
+            return True, None
+        combined = f"{api_err} | SMTP fallback: {smtp_err}"[:500]
+        log.error("email FAILED to %s: %s", to, combined)
+        return False, combined
+
+    ok_smtp, smtp_err = _send_via_smtp(to, subject, html, text, s, reply_to=reply_to, attachments=attachments)
+    if ok_smtp:
+        return True, None
+    if has_api:
+        ok_api, api_err = _send_via_brevo_api(to, subject, html, text, s, reply_to=reply_to, attachments=attachments)
+        if ok_api:
+            return True, None
+        combined = f"SMTP: {smtp_err} | {api_err}"[:500]
+        log.error("email FAILED to %s: %s", to, combined)
+        return False, combined
+
+    log.error("email FAILED to %s: %s", to, smtp_err)
+    return False, smtp_err
 
 
 def send_email(

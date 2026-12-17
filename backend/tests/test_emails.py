@@ -160,3 +160,85 @@ def test_from_email_override_used_when_set(monkeypatch):
     )
     assert core.send_email("guest@example.com", "Hi", "<b>hi</b>", "hi", s) is True
     assert CaptureSMTP.sent[0]["From"] == "74 Vrindavan Bookings <ashok.mamnani01@gmail.com>"
+
+
+def test_vercel_uses_brevo_api_first_and_falls_back_to_smtp(monkeypatch):
+    import app.services.email as email_mod
+
+    monkeypatch.setenv("VERCEL", "1")
+    calls = []
+
+    class FakeResp:
+        def __init__(self, status_code, text="{}"):
+            self.status_code = status_code
+            self.text = text
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        calls.append((url, headers, json))
+        return FakeResp(201, '{"messageId":"<m1>"}')
+
+    monkeypatch.setattr(email_mod.httpx, "post", fake_post)
+    monkeypatch.setattr(core.smtplib, "SMTP", CaptureSMTP)
+    CaptureSMTP.sent.clear()
+
+    s = Settings(
+        _env_file=None,
+        EMAIL_MODE="live",
+        FROM_EMAIL="owner@vrindavan.in",
+        BREVO_API_KEY="xkeysib-test-key",
+    )
+    assert core.send_email(
+        "guest@example.com",
+        "Confirmed",
+        "<b>ok</b>",
+        "ok",
+        s,
+        reply_to="owner@vrindavan.in",
+        attachments=[("stay.ics", b"BEGIN:VCALENDAR", "text/calendar")],
+    ) is True
+    assert len(calls) == 1
+    assert calls[0][0] == "https://api.brevo.com/v3/smtp/email"
+    assert calls[0][1]["api-key"] == "xkeysib-test-key"
+    assert calls[0][2]["attachment"][0]["name"] == "stay.ics"
+    assert len(CaptureSMTP.sent) == 0
+
+    # When Brevo REST API returns 401/error on Vercel, fall back to SMTP
+    def failing_post(url, headers=None, json=None, timeout=None):
+        return FakeResp(401, '{"code":"unauthorized"}')
+
+    monkeypatch.setattr(email_mod.httpx, "post", failing_post)
+    assert core.send_email("guest@example.com", "Confirmed", "<b>ok</b>", "ok", s) is True
+    assert len(CaptureSMTP.sent) == 1
+
+
+def test_smtp_falls_back_to_brevo_api_when_smtp_unavailable(monkeypatch):
+    import app.services.email as email_mod
+
+    monkeypatch.delenv("VERCEL", raising=False)
+    monkeypatch.delenv("VERCEL_ENV", raising=False)
+
+    class BoomSMTP(CaptureSMTP):
+        def login(self, u, p):
+            raise OSError("port 587 blocked")
+
+    class OkResp:
+        status_code = 201
+        text = '{"messageId":"<m2>"}'
+
+    posted = []
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        posted.append(json)
+        return OkResp()
+
+    monkeypatch.setattr(core.smtplib, "SMTP", BoomSMTP)
+    monkeypatch.setattr(email_mod.httpx, "post", fake_post)
+    s = Settings(
+        _env_file=None,
+        EMAIL_MODE="live",
+        FROM_EMAIL="owner@vrindavan.in",
+        BREVO_API_KEY="xkeysib-test-key",
+    )
+    assert core.send_email("guest@example.com", "Hello", "<b>hi</b>", "hi", s) is True
+    assert len(posted) == 1
+    assert posted[0]["to"] == [{"email": "guest@example.com"}]

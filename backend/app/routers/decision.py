@@ -79,7 +79,7 @@ def post_decision(
     except AlreadyDecided as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
-    if os.getenv("VERCEL"):
+    if os.getenv("VERCEL") == "1" or os.getenv("VERCEL_ENV"):
         _bg_notify(request.app.state.session_factory, notify_decision, updated.id, s)
     else:
         background_tasks.add_task(_bg_notify, request.app.state.session_factory, notify_decision, updated.id, s)
@@ -119,7 +119,7 @@ def post_cancel(
     except AlreadyDecided as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
-    if os.getenv("VERCEL"):
+    if os.getenv("VERCEL") == "1" or os.getenv("VERCEL_ENV"):
         _bg_notify(request.app.state.session_factory, notify_cancelled, updated.id, "guest", s)
     else:
         background_tasks.add_task(_bg_notify, request.app.state.session_factory, notify_cancelled, updated.id, "guest", s)
