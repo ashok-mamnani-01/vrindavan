@@ -28,3 +28,4 @@ playwright-report/
 74-Vrindavan-Website-Plan.md
 .vscode
 .vercel
+.env.local
